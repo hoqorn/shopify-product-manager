@@ -84,6 +84,61 @@ Generate an SEO-optimized meta description:`,
   return response.choices[0]?.message?.content?.trim() || "";
 }
 
+export async function generateKeywordOptimizedDescription(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const currentDesc = (product.description || "").replace(/<[^>]*>/g, "");
+  
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert specializing in e-commerce. Optimize the product description for keyword density and SEO:
+- Identify 3-5 primary keywords from the product title and existing description
+- Naturally integrate keywords throughout the text (aim for 1-2% keyword density)
+- Maintain readability and natural flow
+- Include semantic variations and related terms
+- Keep the description compelling and informative
+- Optimal length: 150-300 words
+- Include benefits and features
+Only respond with the optimized description, nothing else.`,
+      },
+      {
+        role: "user",
+        content: `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current description: ${currentDesc.substring(0, 500)}
+
+Generate a keyword-optimized product description:`,
+      },
+    ],
+    max_tokens: 600,
+    temperature: 0.7,
+  });
+
+  return response.choices[0]?.message?.content?.trim() || currentDesc;
+}
+
+export async function generateFieldFix(
+  product: Product,
+  field: "title" | "description" | "handle",
+  optimizeKeywords: boolean = false
+): Promise<string> {
+  switch (field) {
+    case "title":
+      return generateTitleFix(product);
+    case "description":
+      return optimizeKeywords 
+        ? generateKeywordOptimizedDescription(product)
+        : generateDescriptionFix(product);
+    case "handle":
+      return generateHandleFix(product);
+    default:
+      throw new Error(`Unknown field: ${field}`);
+  }
+}
+
 export async function generateHandleFix(product: Product): Promise<string> {
   const openai = getOpenAIClient();
   const response = await openai.chat.completions.create({

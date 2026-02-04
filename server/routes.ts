@@ -12,7 +12,7 @@ import {
   updateShopifyInventory,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, generateFixForIssue, SeoFix } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
 export async function registerRoutes(
@@ -308,6 +308,47 @@ export async function registerRoutes(
       console.error("Error generating product AI fix:", error);
       res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes" })}\n\n`);
       res.end();
+    }
+  });
+
+  // Generate AI fix for a single field
+  app.post("/api/products/:id/ai-fix-field", async (req, res) => {
+    try {
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.status(400).json({ error: "OpenAI API is not configured" });
+      }
+
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      const { field, optimizeKeywords } = req.body;
+      if (!field || !["title", "description", "handle"].includes(field)) {
+        return res.status(400).json({ error: "Invalid field. Must be title, description, or handle" });
+      }
+
+      const suggestion = await generateFieldFix(product, field, optimizeKeywords === true);
+
+      let currentValue = "";
+      if (field === "title") currentValue = product.title || "";
+      else if (field === "description") currentValue = product.description || "";
+      else if (field === "handle") currentValue = product.handle || "";
+
+      res.json({
+        field,
+        before: currentValue,
+        after: suggestion,
+        optimizeKeywords: optimizeKeywords === true,
+      });
+    } catch (error) {
+      console.error("Error generating field fix:", error);
+      res.status(500).json({ error: "Failed to generate AI fix" });
     }
   });
 
