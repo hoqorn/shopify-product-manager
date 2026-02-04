@@ -255,6 +255,13 @@ export async function registerRoutes(
             }
           }
           message = `Imported ${productsAffected} product variants from Shopify`;
+          
+          // Auto-run SEO audit after import
+          try {
+            await runSeoAudit(shop.id);
+          } catch (auditError) {
+            console.error("SEO audit after import failed:", auditError);
+          }
         }
 
         if (type === "export" || type === "full") {
