@@ -59,6 +59,11 @@ Database tables:
   - URL handle SEO-friendliness checks
   - Product image presence verification
   - Auto-runs after product imports
+- **AI Bulk Fix**: AI-powered SEO suggestion generator:
+  - Uses OpenAI (via Replit AI Integrations) to generate optimized titles, descriptions, and handles
+  - Real-time progress streaming via SSE
+  - Copy-to-clipboard functionality for easy application in Shopify admin
+  - Located in `server/ai-seo.ts`
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR
