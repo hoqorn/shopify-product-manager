@@ -38,6 +38,10 @@ Database tables:
 - `shops`: Connected Shopify store credentials and configuration
 - `products`: Synchronized product data including inventory levels
 - `syncLogs`: History of sync operations
+- `productBackups`: Product data backups with timestamps and metadata
+- `shopSettings`: SEO settings stored as JSON per shop
+- `seoIssues`: SEO audit issues found in products
+- `seoAudits`: SEO audit history and statistics
 
 ### Authentication & Authorization
 - **Shopify OAuth**: Standard OAuth 2.0 flow with HMAC verification
@@ -64,6 +68,19 @@ Database tables:
   - Real-time progress streaming via SSE
   - Copy-to-clipboard functionality for easy application in Shopify admin
   - Located in `server/ai-seo.ts`
+- **Product Backups**: Automatic and manual backup system:
+  - Automatic backups created after every successful sync
+  - Manual backup creation from Backups page
+  - Restore functionality to revert products to previous state
+  - Delete option for managing backup storage
+  - Shows timestamp, product count, variant count, and sync type
+- **SEO Settings**: Comprehensive settings management (18 categories):
+  - URL & Canonical, Meta Title, Meta Description, Tags
+  - Short/Full Description, Specifications, Images
+  - Structured Data, Indexing, Sitemaps, Redirects
+  - Open Graph, Internal Linking, Audits, Bulk Tools
+  - Change Logs, Integrations
+  - Import/Export settings functionality
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR

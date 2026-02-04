@@ -621,6 +621,20 @@ export async function registerRoutes(
 
   app.delete("/api/backups/:id", async (req, res) => {
     try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      // Verify ownership before deleting
+      const backup = await storage.getBackup(req.params.id);
+      if (!backup) {
+        return res.status(404).json({ error: "Backup not found" });
+      }
+      if (backup.shopId !== shop.id) {
+        return res.status(403).json({ error: "Not authorized to delete this backup" });
+      }
+
       await storage.deleteBackup(req.params.id);
       res.json({ success: true });
     } catch (error) {
@@ -631,19 +645,30 @@ export async function registerRoutes(
 
   app.post("/api/backups/:id/restore", async (req, res) => {
     try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      // Verify ownership before restoring
+      const backup = await storage.getBackup(req.params.id);
+      if (!backup) {
+        return res.status(404).json({ error: "Backup not found" });
+      }
+      if (backup.shopId !== shop.id) {
+        return res.status(403).json({ error: "Not authorized to restore this backup" });
+      }
+
       const result = await storage.restoreBackup(req.params.id);
       
       // Create a sync log for the restore operation
-      const shop = await storage.getActiveShop();
-      if (shop) {
-        await storage.createSyncLog({
-          shopId: shop.id,
-          syncType: "restore",
-          status: "success",
-          productsAffected: result.restoredCount,
-          message: `Restored ${result.restoredCount} products from backup`,
-        });
-      }
+      await storage.createSyncLog({
+        shopId: shop.id,
+        syncType: "restore",
+        status: "success",
+        productsAffected: result.restoredCount,
+        message: `Restored ${result.restoredCount} products from backup`,
+      });
 
       res.json({ success: true, ...result });
     } catch (error) {

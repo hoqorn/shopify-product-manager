@@ -259,7 +259,15 @@ export class DatabaseStorage implements IStorage {
       throw new Error("Backup not found");
     }
 
-    const productsData = JSON.parse(backup.dataJson) as Product[];
+    let productsData: Product[];
+    try {
+      productsData = JSON.parse(backup.dataJson) as Product[];
+      if (!Array.isArray(productsData)) {
+        throw new Error("Invalid backup data format");
+      }
+    } catch (parseError) {
+      throw new Error("Backup data is corrupted or invalid");
+    }
     
     // Clear existing products for this shop
     await this.deleteProductsByShop(backup.shopId);
