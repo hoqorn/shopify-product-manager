@@ -313,6 +313,33 @@ export async function registerRoutes(
         message,
       });
 
+      // Create automatic backup after successful sync
+      if (status === "success" && productsAffected > 0) {
+        try {
+          const allProducts = await storage.getProducts(shop.id);
+          const uniqueProductIds = new Set(allProducts.map(p => p.shopifyProductId));
+          
+          const syncTypeLabels: Record<string, string> = {
+            import: "Import",
+            export: "Export",
+            full: "Full Sync"
+          };
+          
+          await storage.createBackup({
+            shopId: shop.id,
+            name: `Auto Backup - ${syncTypeLabels[type] || type}`,
+            description: `Automatic backup after ${syncTypeLabels[type] || type}: ${allProducts.length} variants from ${uniqueProductIds.size} products`,
+            productCount: uniqueProductIds.size,
+            variantCount: allProducts.length,
+            dataJson: JSON.stringify(allProducts),
+            syncType: type,
+          });
+        } catch (backupError) {
+          console.error("Failed to create automatic backup:", backupError);
+          // Don't fail the sync if backup fails
+        }
+      }
+
       res.json({ success: status === "success", message, productsAffected });
     } catch (error) {
       console.error("Error syncing:", error);
@@ -544,6 +571,84 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error importing settings:", error);
       res.status(500).json({ error: "Failed to import settings" });
+    }
+  });
+
+  // Product Backup endpoints
+  app.get("/api/backups", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+      const backups = await storage.getBackups(shop.id);
+      // Don't send full dataJson in list view for performance
+      const backupList = backups.map(({ dataJson, ...rest }) => rest);
+      res.json(backupList);
+    } catch (error) {
+      console.error("Error getting backups:", error);
+      res.status(500).json({ error: "Failed to get backups" });
+    }
+  });
+
+  app.post("/api/backups", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      const products = await storage.getProducts(shop.id);
+      const uniqueProductIds = new Set(products.map(p => p.shopifyProductId));
+
+      const backup = await storage.createBackup({
+        shopId: shop.id,
+        name: req.body.name || `Manual Backup`,
+        description: req.body.description || `Manual backup of ${products.length} variants from ${uniqueProductIds.size} products`,
+        productCount: uniqueProductIds.size,
+        variantCount: products.length,
+        dataJson: JSON.stringify(products),
+        syncType: req.body.syncType || "manual",
+      });
+
+      const { dataJson, ...backupWithoutData } = backup;
+      res.json(backupWithoutData);
+    } catch (error) {
+      console.error("Error creating backup:", error);
+      res.status(500).json({ error: "Failed to create backup" });
+    }
+  });
+
+  app.delete("/api/backups/:id", async (req, res) => {
+    try {
+      await storage.deleteBackup(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting backup:", error);
+      res.status(500).json({ error: "Failed to delete backup" });
+    }
+  });
+
+  app.post("/api/backups/:id/restore", async (req, res) => {
+    try {
+      const result = await storage.restoreBackup(req.params.id);
+      
+      // Create a sync log for the restore operation
+      const shop = await storage.getActiveShop();
+      if (shop) {
+        await storage.createSyncLog({
+          shopId: shop.id,
+          syncType: "restore",
+          status: "success",
+          productsAffected: result.restoredCount,
+          message: `Restored ${result.restoredCount} products from backup`,
+        });
+      }
+
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("Error restoring backup:", error);
+      res.status(500).json({ error: "Failed to restore backup" });
     }
   });
 

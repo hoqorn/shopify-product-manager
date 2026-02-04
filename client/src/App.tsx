@@ -10,6 +10,7 @@ import Dashboard from "@/pages/dashboard";
 import Products from "@/pages/products";
 import SeoAudit from "@/pages/seo";
 import Sync from "@/pages/sync";
+import Backups from "@/pages/backups";
 import NotFound from "@/pages/not-found";
 import SettingsIndex from "@/pages/settings/index";
 import UrlCanonicalSettings from "@/pages/settings/url-canonical";
@@ -38,6 +39,7 @@ function Router() {
       <Route path="/products" component={Products} />
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
+      <Route path="/backups" component={Backups} />
       <Route path="/settings" component={SettingsIndex} />
       <Route path="/settings/urlCanonical" component={UrlCanonicalSettings} />
       <Route path="/settings/metaTitle" component={MetaTitleSettings} />

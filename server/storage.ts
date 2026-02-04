@@ -5,7 +5,8 @@ import {
   type SeoIssue, type InsertSeoIssue,
   type SeoAudit, type InsertSeoAudit,
   type ShopSettings,
-  shops, products, syncLogs, seoIssues, seoAudits, shopSettings
+  type ProductBackup, type InsertProductBackup,
+  shops, products, syncLogs, seoIssues, seoAudits, shopSettings, productBackups
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, desc, and } from "drizzle-orm";
@@ -56,6 +57,13 @@ export interface IStorage {
   saveSettings(shopId: string, settings: Partial<SeoSettings>): Promise<SeoSettings>;
   saveSection<K extends SettingsSection>(shopId: string, section: K, data: SeoSettings[K]): Promise<SeoSettings>;
   resetSection(shopId: string, section: SettingsSection): Promise<SeoSettings>;
+
+  // Backup operations
+  getBackups(shopId: string): Promise<ProductBackup[]>;
+  getBackup(id: string): Promise<ProductBackup | undefined>;
+  createBackup(backup: InsertProductBackup): Promise<ProductBackup>;
+  deleteBackup(id: string): Promise<void>;
+  restoreBackup(id: string): Promise<{ restoredCount: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -224,6 +232,47 @@ export class DatabaseStorage implements IStorage {
     const current = await this.getSettings(shopId);
     (current as unknown as Record<string, unknown>)[section] = getDefaultsForSection(section);
     return this.saveSettings(shopId, current);
+  }
+
+  // Backup operations
+  async getBackups(shopId: string): Promise<ProductBackup[]> {
+    return db.select().from(productBackups).where(eq(productBackups.shopId, shopId)).orderBy(desc(productBackups.createdAt));
+  }
+
+  async getBackup(id: string): Promise<ProductBackup | undefined> {
+    const [backup] = await db.select().from(productBackups).where(eq(productBackups.id, id));
+    return backup;
+  }
+
+  async createBackup(backup: InsertProductBackup): Promise<ProductBackup> {
+    const [newBackup] = await db.insert(productBackups).values(backup).returning();
+    return newBackup;
+  }
+
+  async deleteBackup(id: string): Promise<void> {
+    await db.delete(productBackups).where(eq(productBackups.id, id));
+  }
+
+  async restoreBackup(id: string): Promise<{ restoredCount: number }> {
+    const backup = await this.getBackup(id);
+    if (!backup) {
+      throw new Error("Backup not found");
+    }
+
+    const productsData = JSON.parse(backup.dataJson) as Product[];
+    
+    // Clear existing products for this shop
+    await this.deleteProductsByShop(backup.shopId);
+
+    // Restore products from backup
+    let restoredCount = 0;
+    for (const product of productsData) {
+      const { id: _id, lastSyncedAt: _lastSyncedAt, ...productData } = product;
+      await this.createProduct(productData as InsertProduct);
+      restoredCount++;
+    }
+
+    return { restoredCount };
   }
 }
 

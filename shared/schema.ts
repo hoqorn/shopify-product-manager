@@ -108,6 +108,22 @@ export const users = pgTable("users", {
   password: text("password").notNull(),
 });
 
+export const productBackups = pgTable("product_backups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id),
+  name: text("name").notNull(),
+  description: text("description"),
+  productCount: integer("product_count").default(0),
+  variantCount: integer("variant_count").default(0),
+  dataJson: text("data_json").notNull(),
+  syncType: text("sync_type"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertProductBackupSchema = createInsertSchema(productBackups).omit({ id: true, createdAt: true });
+export type InsertProductBackup = z.infer<typeof insertProductBackupSchema>;
+export type ProductBackup = typeof productBackups.$inferSelect;
+
 export const insertShopSettingsSchema = createInsertSchema(shopSettings).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertShopSettings = z.infer<typeof insertShopSettingsSchema>;
 export type ShopSettings = typeof shopSettings.$inferSelect;
