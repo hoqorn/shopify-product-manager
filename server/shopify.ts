@@ -1,0 +1,212 @@
+import "@shopify/shopify-api/adapters/node";
+import { shopifyApi, Session, ApiVersion } from "@shopify/shopify-api";
+import crypto from "crypto";
+
+const shopify = shopifyApi({
+  apiKey: process.env.SHOPIFY_API_KEY || "",
+  apiSecretKey: process.env.SHOPIFY_API_SECRET || "",
+  scopes: ["read_products", "write_inventory", "read_inventory", "read_locations"],
+  hostName: process.env.REPLIT_DEV_DOMAIN?.replace("https://", "") || "localhost",
+  apiVersion: ApiVersion.January25,
+  isEmbeddedApp: false,
+});
+
+export { shopify, Session };
+
+export interface ShopifyVariant {
+  id: number;
+  product_id: number;
+  title: string;
+  price: string;
+  compare_at_price: string | null;
+  sku: string | null;
+  barcode: string | null;
+  inventory_quantity: number;
+  inventory_item_id: number;
+}
+
+export interface ShopifyProduct {
+  id: number;
+  title: string;
+  body_html: string | null;
+  vendor: string | null;
+  product_type: string | null;
+  handle: string;
+  status: string;
+  images: Array<{ src: string }>;
+  variants: ShopifyVariant[];
+}
+
+// Store for OAuth state tokens
+const oauthStates = new Map<string, { shop: string; createdAt: number }>();
+
+export function generateOAuthState(shop: string): string {
+  const state = crypto.randomBytes(16).toString("hex");
+  oauthStates.set(state, { shop, createdAt: Date.now() });
+  // Clean up old states (older than 10 minutes)
+  const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
+  for (const [key, value] of oauthStates.entries()) {
+    if (value.createdAt < tenMinutesAgo) {
+      oauthStates.delete(key);
+    }
+  }
+  return state;
+}
+
+export function validateOAuthState(state: string, shop: string): boolean {
+  const stored = oauthStates.get(state);
+  if (!stored) return false;
+  if (stored.shop !== shop) return false;
+  // State is valid, delete it (one-time use)
+  oauthStates.delete(state);
+  return true;
+}
+
+export function verifyHmac(query: Record<string, string | string[] | undefined>): boolean {
+  const hmac = query.hmac as string;
+  if (!hmac) return false;
+
+  const secret = process.env.SHOPIFY_API_SECRET;
+  if (!secret) return false;
+
+  // Build the message by sorting query params (excluding hmac)
+  const params: string[] = [];
+  for (const [key, value] of Object.entries(query)) {
+    if (key !== "hmac" && value !== undefined) {
+      const val = Array.isArray(value) ? value.join(",") : value;
+      params.push(`${key}=${val}`);
+    }
+  }
+  params.sort();
+  const message = params.join("&");
+
+  const calculatedHmac = crypto
+    .createHmac("sha256", secret)
+    .update(message)
+    .digest("hex");
+
+  return crypto.timingSafeEqual(
+    Buffer.from(hmac, "utf8"),
+    Buffer.from(calculatedHmac, "utf8")
+  );
+}
+
+export async function fetchShopifyProducts(shopDomain: string, accessToken: string): Promise<ShopifyProduct[]> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+    const allProducts: ShopifyProduct[] = [];
+    let pageInfo: string | undefined = undefined;
+
+    // Handle pagination
+    do {
+      const response = await client.get({
+        path: "products",
+        query: pageInfo ? { limit: "250", page_info: pageInfo } : { limit: "250" },
+      });
+
+      const products = (response.body as any).products || [];
+      allProducts.push(...products);
+
+      // Check for next page
+      const linkHeader = response.headers?.["link"];
+      if (linkHeader && typeof linkHeader === "string" && linkHeader.includes('rel="next"')) {
+        const match = linkHeader.match(/page_info=([^>]+)>; rel="next"/);
+        pageInfo = match?.[1];
+      } else {
+        pageInfo = undefined;
+      }
+    } while (pageInfo);
+
+    return allProducts;
+  } catch (error) {
+    console.error("Error fetching Shopify products:", error);
+    throw error;
+  }
+}
+
+export async function fetchShopifyLocations(shopDomain: string, accessToken: string): Promise<{ id: number; name: string }[]> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+    const response = await client.get({ path: "locations" });
+    return (response.body as any).locations || [];
+  } catch (error) {
+    console.error("Error fetching Shopify locations:", error);
+    throw error;
+  }
+}
+
+export async function updateShopifyInventory(
+  shopDomain: string,
+  accessToken: string,
+  inventoryItemId: string,
+  locationId: string,
+  quantity: number
+): Promise<void> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+
+    await client.post({
+      path: "inventory_levels/set",
+      data: {
+        location_id: parseInt(locationId, 10),
+        inventory_item_id: parseInt(inventoryItemId, 10),
+        available: quantity,
+      },
+    });
+  } catch (error) {
+    console.error("Error updating Shopify inventory:", error);
+    throw error;
+  }
+}
+
+export function getAuthUrl(shop: string, redirectUri: string, state: string): string {
+  const scopes = "read_products,write_inventory,read_inventory,read_locations";
+  const apiKey = process.env.SHOPIFY_API_KEY;
+  
+  return `https://${shop}/admin/oauth/authorize?client_id=${apiKey}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`;
+}
+
+export async function exchangeCodeForToken(shop: string, code: string): Promise<string> {
+  const response = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      client_id: process.env.SHOPIFY_API_KEY,
+      client_secret: process.env.SHOPIFY_API_SECRET,
+      code,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Failed to exchange code for token");
+  }
+
+  const data = await response.json();
+  return data.access_token;
+}

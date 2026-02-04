@@ -1,16 +1,308 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import {
+  fetchShopifyProducts,
+  fetchShopifyLocations,
+  getAuthUrl,
+  exchangeCodeForToken,
+  generateOAuthState,
+  validateOAuthState,
+  verifyHmac,
+  updateShopifyInventory,
+} from "./shopify";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Get active shop
+  app.get("/api/shop", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      res.json(shop || null);
+    } catch (error) {
+      console.error("Error getting shop:", error);
+      res.status(500).json({ error: "Failed to get shop" });
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // Shopify OAuth initiation
+  app.get("/api/auth/shopify", (req, res) => {
+    const shop = req.query.shop as string;
+    if (!shop) {
+      return res.status(400).json({ error: "Shop domain required" });
+    }
+
+    // Validate shop domain format
+    const shopDomain = shop.includes(".myshopify.com") ? shop : `${shop}.myshopify.com`;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(shopDomain)) {
+      return res.status(400).json({ error: "Invalid shop domain format" });
+    }
+
+    const host = req.get("host") || "localhost:5000";
+    const protocol = req.get("x-forwarded-proto") || req.protocol || "https";
+    const redirectUri = `${protocol}://${host}/api/auth/shopify/callback`;
+    
+    // Generate secure state token
+    const state = generateOAuthState(shopDomain);
+    const authUrl = getAuthUrl(shopDomain, redirectUri, state);
+    res.redirect(authUrl);
+  });
+
+  // Shopify OAuth callback
+  app.get("/api/auth/shopify/callback", async (req, res) => {
+    const { code, shop, state, hmac, timestamp } = req.query;
+
+    if (!code || !shop || !state) {
+      return res.status(400).send("Missing required parameters");
+    }
+
+    // Validate HMAC signature
+    const queryParams = req.query as Record<string, string | string[] | undefined>;
+    if (!verifyHmac(queryParams)) {
+      console.error("HMAC verification failed");
+      return res.status(401).send("Invalid HMAC signature");
+    }
+
+    // Validate state token
+    if (!validateOAuthState(state as string, shop as string)) {
+      console.error("State validation failed");
+      return res.status(401).send("Invalid state token");
+    }
+
+    // Validate timestamp (within 5 minutes)
+    if (timestamp) {
+      const ts = parseInt(timestamp as string, 10);
+      const now = Math.floor(Date.now() / 1000);
+      if (Math.abs(now - ts) > 300) {
+        return res.status(401).send("Request expired");
+      }
+    }
+
+    try {
+      const accessToken = await exchangeCodeForToken(shop as string, code as string);
+
+      // Fetch locations to store the primary location
+      const locations = await fetchShopifyLocations(shop as string, accessToken);
+      const primaryLocationId = locations[0]?.id?.toString() || null;
+
+      // Check if shop exists
+      let existingShop = await storage.getShopByDomain(shop as string);
+      
+      if (existingShop) {
+        await storage.updateShop(existingShop.id, {
+          accessToken,
+          isActive: true,
+          scopes: "read_products,write_inventory,read_inventory,read_locations",
+          locationId: primaryLocationId,
+        });
+      } else {
+        await storage.createShop({
+          shopDomain: shop as string,
+          accessToken,
+          isActive: true,
+          scopes: "read_products,write_inventory,read_inventory,read_locations",
+          locationId: primaryLocationId,
+        });
+      }
+
+      res.redirect("/");
+    } catch (error) {
+      console.error("OAuth callback error:", error);
+      res.status(500).send("Authentication failed");
+    }
+  });
+
+  // Disconnect shop
+  app.delete("/api/shop", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (shop) {
+        await storage.deleteShop(shop.id);
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error disconnecting shop:", error);
+      res.status(500).json({ error: "Failed to disconnect shop" });
+    }
+  });
+
+  // Get products
+  app.get("/api/products", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+      const products = await storage.getProducts(shop.id);
+      res.json(products);
+    } catch (error) {
+      console.error("Error getting products:", error);
+      res.status(500).json({ error: "Failed to get products" });
+    }
+  });
+
+  // Update product inventory (local and push to Shopify)
+  app.patch("/api/products/:id/inventory", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { quantity } = req.body;
+
+      if (typeof quantity !== "number" || quantity < 0) {
+        return res.status(400).json({ error: "Quantity must be a non-negative number" });
+      }
+
+      const product = await storage.getProduct(id);
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No connected shop" });
+      }
+
+      // Update in Shopify if we have the necessary IDs
+      if (product.inventoryItemId && shop.locationId) {
+        try {
+          await updateShopifyInventory(
+            shop.shopDomain,
+            shop.accessToken,
+            product.inventoryItemId,
+            shop.locationId,
+            quantity
+          );
+        } catch (shopifyError) {
+          console.error("Failed to update Shopify inventory:", shopifyError);
+          // Continue to update local even if Shopify fails
+        }
+      }
+
+      // Update local database
+      const updatedProduct = await storage.updateProduct(id, { inventoryQuantity: quantity });
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating inventory:", error);
+      res.status(500).json({ error: "Failed to update inventory" });
+    }
+  });
+
+  // Get sync logs
+  app.get("/api/sync-logs", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+      const logs = await storage.getSyncLogs(shop.id);
+      res.json(logs);
+    } catch (error) {
+      console.error("Error getting sync logs:", error);
+      res.status(500).json({ error: "Failed to get sync logs" });
+    }
+  });
+
+  // Sync products
+  app.post("/api/sync", async (req, res) => {
+    try {
+      const { type } = req.body;
+      const shop = await storage.getActiveShop();
+
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No connected shop" });
+      }
+
+      let productsAffected = 0;
+      let status = "success";
+      let message = "";
+
+      try {
+        if (type === "import" || type === "full") {
+          const shopifyProducts = await fetchShopifyProducts(shop.shopDomain, shop.accessToken);
+          
+          for (const product of shopifyProducts) {
+            // Handle all variants
+            for (const variant of product.variants) {
+              await storage.upsertProduct({
+                shopId: shop.id,
+                shopifyProductId: String(product.id),
+                shopifyVariantId: String(variant.id),
+                inventoryItemId: String(variant.inventory_item_id),
+                title: product.variants.length > 1 
+                  ? `${product.title} - ${variant.title}`
+                  : product.title,
+                description: product.body_html,
+                vendor: product.vendor,
+                productType: product.product_type,
+                handle: product.handle,
+                status: product.status,
+                imageUrl: product.images[0]?.src || null,
+                inventoryQuantity: variant.inventory_quantity || 0,
+                price: variant.price || null,
+                compareAtPrice: variant.compare_at_price,
+                sku: variant.sku,
+                barcode: variant.barcode,
+              });
+              productsAffected++;
+            }
+          }
+          message = `Imported ${productsAffected} product variants from Shopify`;
+        }
+
+        if (type === "export" || type === "full") {
+          // Push inventory updates to Shopify
+          if (!shop.locationId) {
+            throw new Error("No location configured. Please reconnect your store.");
+          }
+
+          const products = await storage.getProducts(shop.id);
+          let exportCount = 0;
+
+          for (const product of products) {
+            if (product.inventoryItemId) {
+              try {
+                await updateShopifyInventory(
+                  shop.shopDomain,
+                  shop.accessToken,
+                  product.inventoryItemId,
+                  shop.locationId,
+                  product.inventoryQuantity || 0
+                );
+                exportCount++;
+              } catch (e) {
+                console.error(`Failed to update inventory for product ${product.id}:`, e);
+              }
+            }
+          }
+
+          if (type === "export") {
+            productsAffected = exportCount;
+            message = `Pushed inventory for ${exportCount} products to Shopify`;
+          } else {
+            message = `Full sync completed: ${productsAffected} imported, ${exportCount} exported`;
+          }
+        }
+      } catch (syncError) {
+        status = "failed";
+        message = "Sync failed: " + (syncError instanceof Error ? syncError.message : "Unknown error");
+      }
+
+      // Create sync log
+      await storage.createSyncLog({
+        shopId: shop.id,
+        syncType: type,
+        status,
+        productsAffected,
+        message,
+      });
+
+      res.json({ success: status === "success", message, productsAffected });
+    } catch (error) {
+      console.error("Error syncing:", error);
+      res.status(500).json({ error: "Sync failed" });
+    }
+  });
 
   return httpServer;
 }
