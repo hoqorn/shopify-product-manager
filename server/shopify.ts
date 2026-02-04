@@ -45,7 +45,8 @@ export function generateOAuthState(shop: string): string {
   oauthStates.set(state, { shop, createdAt: Date.now() });
   // Clean up old states (older than 10 minutes)
   const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
-  for (const [key, value] of oauthStates.entries()) {
+  const entries = Array.from(oauthStates.entries());
+  for (const [key, value] of entries) {
     if (value.createdAt < tenMinutesAgo) {
       oauthStates.delete(key);
     }
@@ -107,19 +108,20 @@ export async function fetchShopifyProducts(shopDomain: string, accessToken: stri
 
     // Handle pagination
     do {
-      const response = await client.get({
+      const apiResponse = await client.get({
         path: "products",
         query: pageInfo ? { limit: "250", page_info: pageInfo } : { limit: "250" },
       });
 
-      const products = (response.body as any).products || [];
-      allProducts.push(...products);
+      const fetchedProducts = (apiResponse.body as any).products || [];
+      allProducts.push(...fetchedProducts);
 
       // Check for next page
-      const linkHeader = response.headers?.["link"];
-      if (linkHeader && typeof linkHeader === "string" && linkHeader.includes('rel="next"')) {
-        const match = linkHeader.match(/page_info=([^>]+)>; rel="next"/);
-        pageInfo = match?.[1];
+      const headers = apiResponse.headers as Record<string, string> | undefined;
+      const headerLink: string | undefined = headers?.["link"];
+      if (headerLink && headerLink.includes('rel="next"')) {
+        const matchResult = headerLink.match(/page_info=([^>]+)>; rel="next"/);
+        pageInfo = matchResult?.[1];
       } else {
         pageInfo = undefined;
       }
