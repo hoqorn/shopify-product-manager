@@ -13,6 +13,7 @@ import {
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { generateBulkFixes, SeoFix } from "./ai-seo";
+import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -453,6 +454,96 @@ export async function registerRoutes(
         `data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes. Please try again." })}\n\n`
       );
       res.end();
+    }
+  });
+
+  // Settings API endpoints
+  app.get("/api/settings", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json(defaultSettings);
+      }
+      const settings = await storage.getSettings(shop.id);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error getting settings:", error);
+      res.status(500).json({ error: "Failed to get settings" });
+    }
+  });
+
+  app.get("/api/settings/:section", async (req, res) => {
+    try {
+      const section = req.params.section as SettingsSection;
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json(defaultSettings[section] || {});
+      }
+      const settings = await storage.getSettings(shop.id);
+      res.json(settings[section] || defaultSettings[section] || {});
+    } catch (error) {
+      console.error("Error getting settings section:", error);
+      res.status(500).json({ error: "Failed to get settings section" });
+    }
+  });
+
+  app.put("/api/settings/:section", async (req, res) => {
+    try {
+      const section = req.params.section as SettingsSection;
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const updated = await storage.saveSection(shop.id, section, req.body);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error saving settings section:", error);
+      res.status(500).json({ error: "Failed to save settings section" });
+    }
+  });
+
+  app.post("/api/settings/:section/reset", async (req, res) => {
+    try {
+      const section = req.params.section as SettingsSection;
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const updated = await storage.resetSection(shop.id, section);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error resetting settings section:", error);
+      res.status(500).json({ error: "Failed to reset settings section" });
+    }
+  });
+
+  app.get("/api/settings/export/all", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json(defaultSettings);
+      }
+      const settings = await storage.getSettings(shop.id);
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", "attachment; filename=seo-settings.json");
+      res.json(settings);
+    } catch (error) {
+      console.error("Error exporting settings:", error);
+      res.status(500).json({ error: "Failed to export settings" });
+    }
+  });
+
+  app.post("/api/settings/import/all", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const settings = await storage.saveSettings(shop.id, req.body);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error importing settings:", error);
+      res.status(500).json({ error: "Failed to import settings" });
     }
   });
 
