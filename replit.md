@@ -51,6 +51,14 @@ Database tables:
 - **Variant Support**: All product variants are imported and managed individually
 - **Two-Way Inventory Sync**: Push inventory changes back to Shopify
 - **Sync History**: Track all sync operations with status and affected counts
+- **SEO Audit**: Automated SEO analysis with deterministic rules:
+  - Title length checks (too short/long/missing)
+  - Meta description checks (missing/too short)
+  - Duplicate title detection across products
+  - Duplicate handle detection
+  - URL handle SEO-friendliness checks
+  - Product image presence verification
+  - Auto-runs after product imports
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR
