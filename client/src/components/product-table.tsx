@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Package, Edit2, MoreHorizontal, ExternalLink } from "lucide-react";
+import { Package, Edit2, MoreHorizontal, ExternalLink, Search } from "lucide-react";
+import { Link } from "wouter";
 import {
   Table,
   TableBody,
@@ -183,7 +184,14 @@ export function ProductTable({
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex flex-col">
-                      <span className="font-medium">{product.title}</span>
+                      <Link href={`/products/${product.id}`}>
+                        <span 
+                          className="font-medium hover:underline cursor-pointer"
+                          data-testid={`link-product-${product.id}`}
+                        >
+                          {product.title}
+                        </span>
+                      </Link>
                       <span className="text-xs text-muted-foreground">
                         {product.vendor || "No vendor"} · SKU: {product.sku || "N/A"}
                       </span>
@@ -206,6 +214,12 @@ export function ProductTable({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
+                      <DropdownMenuItem asChild>
+                        <Link href={`/products/${product.id}`} data-testid="view-seo">
+                          <Search className="w-4 h-4 mr-2" />
+                          View SEO Details
+                        </Link>
+                      </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => handleOpenEdit(product)} data-testid="edit-inventory">
                         <Edit2 className="w-4 h-4 mr-2" />
                         Edit Inventory

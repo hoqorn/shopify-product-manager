@@ -8,6 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import Dashboard from "@/pages/dashboard";
 import Products from "@/pages/products";
+import ProductDetail from "@/pages/product-detail";
 import SeoAudit from "@/pages/seo";
 import Sync from "@/pages/sync";
 import Backups from "@/pages/backups";
@@ -37,6 +38,7 @@ function Router() {
     <Switch>
       <Route path="/" component={Dashboard} />
       <Route path="/products" component={Products} />
+      <Route path="/products/:id" component={ProductDetail} />
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />

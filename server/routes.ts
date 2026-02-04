@@ -12,7 +12,7 @@ import {
   updateShopifyInventory,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, SeoFix } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, SeoFix } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
 export async function registerRoutes(
@@ -194,6 +194,168 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating inventory:", error);
       res.status(500).json({ error: "Failed to update inventory" });
+    }
+  });
+
+  // Get single product by ID
+  app.get("/api/products/:id", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      // Verify shop ownership
+      if (product.shopId !== shop.id) {
+        return res.status(403).json({ error: "Not authorized" });
+      }
+
+      res.json(product);
+    } catch (error) {
+      console.error("Error getting product:", error);
+      res.status(500).json({ error: "Failed to get product" });
+    }
+  });
+
+  // Get SEO issues for a specific product
+  app.get("/api/products/:id/seo-issues", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.json([]);
+      }
+
+      const issues = await storage.getSeoIssuesByProduct(req.params.id);
+      res.json(issues);
+    } catch (error) {
+      console.error("Error getting product SEO issues:", error);
+      res.status(500).json({ error: "Failed to get SEO issues" });
+    }
+  });
+
+  // AI fix for a specific product - SSE stream
+  app.post("/api/products/:id/ai-fix", async (req, res) => {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    try {
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured" })}\n\n`);
+        res.end();
+        return;
+      }
+
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "No shop connected" })}\n\n`);
+        res.end();
+        return;
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "Product not found" })}\n\n`);
+        res.end();
+        return;
+      }
+
+      const issues = await storage.getSeoIssuesByProduct(req.params.id);
+      const unresolvedIssues = issues.filter((i) => !i.isResolved);
+
+      const fixableTypes = [
+        "title_missing", "title_too_short", "title_too_long", "duplicate_title",
+        "description_missing", "description_too_short",
+        "handle_missing", "handle_not_seo_friendly", "handle_too_long", "handle_numeric_only", "duplicate_handle",
+      ];
+      const fixableIssues = unresolvedIssues.filter((i) => fixableTypes.includes(i.issueType));
+
+      res.write(`data: ${JSON.stringify({ type: "start", total: fixableIssues.length })}\n\n`);
+
+      if (fixableIssues.length === 0) {
+        res.write(`data: ${JSON.stringify({ type: "complete", fixes: [] })}\n\n`);
+        res.end();
+        return;
+      }
+
+      const fixes: SeoFix[] = [];
+      const productMap = new Map([[product.id, product]]);
+
+      for (let i = 0; i < fixableIssues.length; i++) {
+        const issue = fixableIssues[i];
+        const fix = await generateFixForIssue(issue, product);
+        if (fix) {
+          fixes.push(fix);
+          res.write(`data: ${JSON.stringify({ type: "fix", fix, current: i + 1, total: fixableIssues.length })}\n\n`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+
+      res.write(`data: ${JSON.stringify({ type: "complete", fixes, total: fixes.length })}\n\n`);
+      res.end();
+    } catch (error) {
+      console.error("Error generating product AI fix:", error);
+      res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes" })}\n\n`);
+      res.end();
+    }
+  });
+
+  // Apply SEO changes to a product
+  app.patch("/api/products/:id/seo", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      const { title, description, handle } = req.body;
+      const updates: Partial<{ title: string; description: string; handle: string }> = {};
+
+      if (title !== undefined) updates.title = title;
+      if (description !== undefined) updates.description = description;
+      if (handle !== undefined) updates.handle = handle;
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: "No valid updates provided" });
+      }
+
+      const updatedProduct = await storage.updateProduct(req.params.id, updates);
+
+      // Mark related issues as resolved
+      const issues = await storage.getSeoIssuesByProduct(req.params.id);
+      for (const issue of issues) {
+        if (!issue.isResolved) {
+          const fieldMatch = (
+            (issue.issueType.includes("title") && updates.title) ||
+            (issue.issueType.includes("description") && updates.description) ||
+            (issue.issueType.includes("handle") && updates.handle)
+          );
+          if (fieldMatch) {
+            await storage.resolveSeoIssue(issue.id);
+          }
+        }
+      }
+
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating product SEO:", error);
+      res.status(500).json({ error: "Failed to update product SEO" });
     }
   });
 
