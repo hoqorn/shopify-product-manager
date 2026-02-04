@@ -6,16 +6,109 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter } from "lucide-react";
-import { useState } from "react";
+import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Copy, Loader2 } from "lucide-react";
+import { useState, useCallback } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
 import type { SeoIssue, SeoAudit, Shop } from "@shared/schema";
+
+interface SeoFix {
+  issueId: string;
+  issueType: string;
+  productId: string;
+  productTitle: string;
+  suggestion: string;
+  field: "title" | "description" | "handle";
+}
 
 export default function SeoAuditPage() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [bulkFixing, setBulkFixing] = useState(false);
+  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0 });
+  const [fixes, setFixes] = useState<SeoFix[]>([]);
+  const [showFixes, setShowFixes] = useState(false);
+
+  const runBulkFix = useCallback(async () => {
+    setBulkFixing(true);
+    setBulkFixProgress({ current: 0, total: 0 });
+    setFixes([]);
+    setShowFixes(true);
+
+    try {
+      const response = await fetch("/api/seo/bulk-fix", { method: "POST" });
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("No response body");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (event.type === "start") {
+              setBulkFixProgress({ current: 0, total: event.total });
+              if (event.total === 0) {
+                toast({
+                  title: "No Issues to Fix",
+                  description: "There are no fixable SEO issues. Run an audit first.",
+                });
+              }
+            } else if (event.type === "progress") {
+              setBulkFixProgress({ current: event.current, total: event.total });
+              if (event.fix) {
+                setFixes((prev) => [...prev, event.fix]);
+              }
+            } else if (event.type === "complete") {
+              toast({
+                title: "AI Fixes Generated",
+                description: event.total > 0
+                  ? `Generated ${event.total} suggestions for your SEO issues.`
+                  : "No fixes were generated.",
+              });
+            } else if (event.type === "error") {
+              toast({
+                title: "Bulk Fix Error",
+                description: event.error || "An error occurred while generating fixes.",
+                variant: "destructive",
+              });
+            }
+          } catch (e) {
+            if (!(e instanceof SyntaxError)) {
+              console.error("Bulk fix parse error:", e);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      toast({
+        title: "Bulk Fix Failed",
+        description: "Failed to connect to AI service. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setBulkFixing(false);
+    }
+  }, [toast]);
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text);
+    toast({
+      title: "Copied",
+      description: "Suggestion copied to clipboard.",
+    });
+  };
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({
     queryKey: ["/api/shop"],
@@ -148,16 +241,31 @@ export default function SeoAuditPage() {
             Analyze your products for SEO issues and recommendations
           </p>
         </div>
-        <Button
-          onClick={() => runAuditMutation.mutate()}
-          disabled={runAuditMutation.isPending}
-          data-testid="button-run-audit"
-        >
-          <RefreshCw
-            className={`w-4 h-4 mr-2 ${runAuditMutation.isPending ? "animate-spin" : ""}`}
-          />
-          {runAuditMutation.isPending ? "Running Audit..." : "Run Audit"}
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            onClick={runBulkFix}
+            disabled={bulkFixing || !filteredIssues?.length}
+            variant="outline"
+            data-testid="button-bulk-fix"
+          >
+            {bulkFixing ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Wand2 className="w-4 h-4 mr-2" />
+            )}
+            {bulkFixing ? "Generating..." : "AI Bulk Fix"}
+          </Button>
+          <Button
+            onClick={() => runAuditMutation.mutate()}
+            disabled={runAuditMutation.isPending}
+            data-testid="button-run-audit"
+          >
+            <RefreshCw
+              className={`w-4 h-4 mr-2 ${runAuditMutation.isPending ? "animate-spin" : ""}`}
+            />
+            {runAuditMutation.isPending ? "Running Audit..." : "Run Audit"}
+          </Button>
+        </div>
       </div>
 
       {audit && (
@@ -193,6 +301,73 @@ export default function SeoAuditPage() {
             </CardHeader>
           </Card>
         </div>
+      )}
+
+      {showFixes && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Wand2 className="w-5 h-5" />
+              AI Suggestions
+            </CardTitle>
+            <CardDescription>
+              {bulkFixing
+                ? `Generating fixes... ${bulkFixProgress.current}/${bulkFixProgress.total}`
+                : `${fixes.length} suggestions generated. Copy and apply these fixes in your Shopify admin.`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {bulkFixing && (
+              <div className="mb-4">
+                <Progress
+                  value={
+                    bulkFixProgress.total > 0
+                      ? (bulkFixProgress.current / bulkFixProgress.total) * 100
+                      : 0
+                  }
+                  className="h-2"
+                />
+              </div>
+            )}
+            {fixes.length > 0 ? (
+              <div className="space-y-3 max-h-[400px] overflow-y-auto">
+                {fixes.map((fix) => (
+                  <div
+                    key={fix.issueId}
+                    className="p-3 border rounded-lg space-y-2"
+                    data-testid={`fix-${fix.issueId}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-sm truncate max-w-[200px]">
+                          {fix.productTitle}
+                        </span>
+                        <Badge variant="outline" className="text-xs">
+                          {fix.field}
+                        </Badge>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => copyToClipboard(fix.suggestion)}
+                        data-testid={`copy-fix-${fix.issueId}`}
+                      >
+                        <Copy className="w-4 h-4" />
+                      </Button>
+                    </div>
+                    <p className="text-sm bg-muted p-2 rounded break-all">
+                      {fix.suggestion}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : !bulkFixing ? (
+              <p className="text-muted-foreground text-center py-4">
+                No suggestions yet. Click "AI Bulk Fix" to generate suggestions.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
       )}
 
       <Card>

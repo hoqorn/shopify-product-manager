@@ -12,6 +12,7 @@ import {
   updateShopifyInventory,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
+import { generateBulkFixes, SeoFix } from "./ai-seo";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -368,6 +369,90 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error resolving SEO issue:", error);
       res.status(500).json({ error: "Failed to resolve issue" });
+    }
+  });
+
+  // AI Bulk Fix - Generate suggestions for SEO issues (always SSE)
+  app.post("/api/seo/bulk-fix", async (req, res) => {
+    // Always use SSE response
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    try {
+      // Check for OpenAI configuration
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        res.write(
+          `data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`
+        );
+        res.end();
+        return;
+      }
+
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        res.write(
+          `data: ${JSON.stringify({ type: "error", error: "No shop connected" })}\n\n`
+        );
+        res.end();
+        return;
+      }
+
+      const issues = await storage.getSeoIssues(shop.id);
+      const unresolvedIssues = issues.filter((i) => !i.isResolved);
+
+      // Filter to fixable issue types
+      const fixableTypes = [
+        "title_missing", "title_too_short", "title_too_long", "duplicate_title",
+        "description_missing", "description_too_short",
+        "handle_missing", "handle_not_seo_friendly", "handle_too_long", "handle_numeric_only", "duplicate_handle",
+      ];
+      const fixableIssues = unresolvedIssues.filter(
+        (i) => fixableTypes.includes(i.issueType) && i.productId
+      );
+
+      // Send initial start event with total count
+      res.write(
+        `data: ${JSON.stringify({ type: "start", total: fixableIssues.length })}\n\n`
+      );
+
+      if (fixableIssues.length === 0) {
+        res.write(
+          `data: ${JSON.stringify({ type: "complete", fixes: [], total: 0 })}\n\n`
+        );
+        res.end();
+        return;
+      }
+
+      const products = await storage.getProducts(shop.id);
+      const productMap = new Map(products.map((p) => [p.id, p]));
+
+      const allFixes: SeoFix[] = [];
+
+      await generateBulkFixes(
+        fixableIssues,
+        productMap,
+        (current, total, fix) => {
+          res.write(
+            `data: ${JSON.stringify({ type: "progress", current, total, fix })}\n\n`
+          );
+          if (fix) {
+            allFixes.push(fix);
+          }
+        }
+      );
+
+      res.write(
+        `data: ${JSON.stringify({ type: "complete", fixes: allFixes, total: allFixes.length })}\n\n`
+      );
+      res.end();
+    } catch (error) {
+      console.error("Error generating bulk fixes:", error);
+      res.write(
+        `data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes. Please try again." })}\n\n`
+      );
+      res.end();
     }
   });
 

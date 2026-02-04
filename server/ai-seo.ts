@@ -1,0 +1,212 @@
+import OpenAI from "openai";
+import { Product, SeoIssue } from "@shared/schema";
+
+function getOpenAIClient(): OpenAI {
+  if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+    throw new Error("OpenAI API key is not configured");
+  }
+  return new OpenAI({
+    apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+    baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  });
+}
+
+const MODEL = "gpt-4o-mini";
+
+export interface SeoFix {
+  issueId: string;
+  issueType: string;
+  productId: string;
+  productTitle: string;
+  suggestion: string;
+  field: "title" | "description" | "handle";
+}
+
+export async function generateTitleFix(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert. Generate an optimized product title that is:
+- Between 50-60 characters
+- Includes primary keywords
+- Clear and descriptive
+- Compelling for customers
+Only respond with the new title, nothing else.`,
+      },
+      {
+        role: "user",
+        content: `Current product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}
+
+Generate an SEO-optimized title:`,
+      },
+    ],
+    max_tokens: 100,
+    temperature: 0.7,
+  });
+
+  return response.choices[0]?.message?.content?.trim() || product.title;
+}
+
+export async function generateDescriptionFix(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert. Generate an optimized meta description that is:
+- Between 140-155 characters
+- Includes a call to action
+- Contains relevant keywords
+- Compelling and informative
+Only respond with the new meta description, nothing else.`,
+      },
+      {
+        role: "user",
+        content: `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current description: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 300)}
+
+Generate an SEO-optimized meta description:`,
+      },
+    ],
+    max_tokens: 200,
+    temperature: 0.7,
+  });
+
+  return response.choices[0]?.message?.content?.trim() || "";
+}
+
+export async function generateHandleFix(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert. Generate an SEO-friendly URL handle/slug that:
+- Uses only lowercase letters, numbers, and hyphens
+- Is concise but descriptive (under 60 characters)
+- Contains relevant keywords
+- Is easy to read and remember
+Only respond with the new handle, nothing else. No slashes or special characters.`,
+      },
+      {
+        role: "user",
+        content: `Product title: "${product.title}"
+Current handle: "${product.handle || ""}"
+Product type: ${product.productType || "Unknown"}
+
+Generate an SEO-friendly URL handle:`,
+      },
+    ],
+    max_tokens: 50,
+    temperature: 0.5,
+  });
+
+  const handle = response.choices[0]?.message?.content?.trim() || "";
+  return handle.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
+export async function generateFixForIssue(
+  issue: SeoIssue,
+  product: Product
+): Promise<SeoFix | null> {
+  try {
+    let suggestion = "";
+    let field: "title" | "description" | "handle" = "title";
+
+    switch (issue.issueType) {
+      case "title_missing":
+      case "title_too_short":
+      case "title_too_long":
+      case "duplicate_title":
+        suggestion = await generateTitleFix(product);
+        field = "title";
+        break;
+
+      case "description_missing":
+      case "description_too_short":
+        suggestion = await generateDescriptionFix(product);
+        field = "description";
+        break;
+
+      case "handle_missing":
+      case "handle_not_seo_friendly":
+      case "handle_too_long":
+      case "handle_numeric_only":
+      case "duplicate_handle":
+        suggestion = await generateHandleFix(product);
+        field = "handle";
+        break;
+
+      default:
+        return null;
+    }
+
+    return {
+      issueId: issue.id,
+      issueType: issue.issueType,
+      productId: product.id,
+      productTitle: product.title,
+      suggestion,
+      field,
+    };
+  } catch (error) {
+    console.error(`Error generating fix for issue ${issue.id}:`, error);
+    return null;
+  }
+}
+
+export async function generateBulkFixes(
+  issues: SeoIssue[],
+  products: Map<string, Product>,
+  onProgress?: (current: number, total: number, fix: SeoFix | null) => void
+): Promise<SeoFix[]> {
+  const fixes: SeoFix[] = [];
+  const fixableTypes = [
+    "title_missing",
+    "title_too_short",
+    "title_too_long",
+    "duplicate_title",
+    "description_missing",
+    "description_too_short",
+    "handle_missing",
+    "handle_not_seo_friendly",
+    "handle_too_long",
+    "handle_numeric_only",
+    "duplicate_handle",
+  ];
+
+  const fixableIssues = issues.filter(
+    (issue) => fixableTypes.includes(issue.issueType) && issue.productId
+  );
+
+  for (let i = 0; i < fixableIssues.length; i++) {
+    const issue = fixableIssues[i];
+    const product = products.get(issue.productId!);
+
+    if (!product) {
+      onProgress?.(i + 1, fixableIssues.length, null);
+      continue;
+    }
+
+    const fix = await generateFixForIssue(issue, product);
+    if (fix) {
+      fixes.push(fix);
+    }
+    onProgress?.(i + 1, fixableIssues.length, fix);
+
+    // Small delay to avoid rate limiting
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+
+  return fixes;
+}
