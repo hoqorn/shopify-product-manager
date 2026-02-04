@@ -83,9 +83,15 @@ export async function registerRoutes(
     try {
       const accessToken = await exchangeCodeForToken(shop as string, code as string);
 
-      // Fetch locations to store the primary location
-      const locations = await fetchShopifyLocations(shop as string, accessToken);
-      const primaryLocationId = locations[0]?.id?.toString() || null;
+      // Fetch locations to store the primary location (optional - may require additional approval)
+      let primaryLocationId: string | null = null;
+      try {
+        const locations = await fetchShopifyLocations(shop as string, accessToken);
+        primaryLocationId = locations[0]?.id?.toString() || null;
+      } catch (locationError) {
+        console.log("Could not fetch locations (may require merchant approval):", locationError);
+        // Continue without location - inventory updates won't work but product sync will
+      }
 
       // Check if shop exists
       let existingShop = await storage.getShopByDomain(shop as string);
