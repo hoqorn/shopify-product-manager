@@ -19,6 +19,7 @@ export default function Products() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [stockFilter, setStockFilter] = useState<string>("all");
+  const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
   const { toast } = useToast();
 
   const { data: shop } = useQuery<Shop>({
@@ -140,8 +141,25 @@ export default function Products() {
         </div>
       </div>
 
-      <div className="text-sm text-muted-foreground">
-        Showing {filteredProducts.length} of {products.length} products
+      <div className="flex items-center justify-between gap-4">
+        <div className="text-sm text-muted-foreground">
+          Showing {filteredProducts.length} of {products.length} products
+        </div>
+        {selectedProducts.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium" data-testid="text-selected-count">
+              {selectedProducts.length} selected
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSelectedProducts([])}
+              data-testid="button-clear-selection"
+            >
+              Clear
+            </Button>
+          </div>
+        )}
       </div>
 
       <ProductTable
@@ -149,6 +167,8 @@ export default function Products() {
         isLoading={isLoading}
         onUpdateInventory={handleUpdateInventory}
         isUpdating={updateInventoryMutation.isPending}
+        selectedProducts={selectedProducts}
+        onSelectionChange={setSelectedProducts}
       />
     </div>
   );

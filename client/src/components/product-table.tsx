@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,11 +35,39 @@ interface ProductTableProps {
   isLoading?: boolean;
   onUpdateInventory: (productId: string, quantity: number) => void;
   isUpdating?: boolean;
+  selectedProducts?: string[];
+  onSelectionChange?: (selectedIds: string[]) => void;
 }
 
-export function ProductTable({ products, isLoading, onUpdateInventory, isUpdating }: ProductTableProps) {
+export function ProductTable({ 
+  products, 
+  isLoading, 
+  onUpdateInventory, 
+  isUpdating,
+  selectedProducts = [],
+  onSelectionChange
+}: ProductTableProps) {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [newQuantity, setNewQuantity] = useState<string>("");
+
+  const isAllSelected = products.length > 0 && selectedProducts.length === products.length;
+  const isSomeSelected = selectedProducts.length > 0 && selectedProducts.length < products.length;
+
+  const handleSelectAll = (checked: boolean) => {
+    if (onSelectionChange) {
+      onSelectionChange(checked ? products.map(p => p.id) : []);
+    }
+  };
+
+  const handleSelectProduct = (productId: string, checked: boolean) => {
+    if (onSelectionChange) {
+      if (checked) {
+        onSelectionChange([...selectedProducts, productId]);
+      } else {
+        onSelectionChange(selectedProducts.filter(id => id !== productId));
+      }
+    }
+  };
 
   const handleOpenEdit = (product: Product) => {
     setEditingProduct(product);
@@ -114,6 +143,14 @@ export function ProductTable({ products, isLoading, onUpdateInventory, isUpdatin
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-[50px]">
+                <Checkbox
+                  checked={isSomeSelected ? "indeterminate" : isAllSelected}
+                  onCheckedChange={(checked) => handleSelectAll(checked === true)}
+                  aria-label="Select all products"
+                  data-testid="checkbox-select-all"
+                />
+              </TableHead>
               <TableHead className="w-[300px]">Product</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Stock</TableHead>
@@ -124,7 +161,19 @@ export function ProductTable({ products, isLoading, onUpdateInventory, isUpdatin
           </TableHeader>
           <TableBody>
             {products.map((product) => (
-              <TableRow key={product.id} data-testid={`product-row-${product.id}`}>
+              <TableRow 
+                key={product.id} 
+                data-testid={`product-row-${product.id}`}
+                className={selectedProducts.includes(product.id) ? "bg-muted/50" : ""}
+              >
+                <TableCell>
+                  <Checkbox
+                    checked={selectedProducts.includes(product.id)}
+                    onCheckedChange={(checked) => handleSelectProduct(product.id, !!checked)}
+                    aria-label={`Select ${product.title}`}
+                    data-testid={`checkbox-product-${product.id}`}
+                  />
+                </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <Avatar className="w-10 h-10 rounded-md">
