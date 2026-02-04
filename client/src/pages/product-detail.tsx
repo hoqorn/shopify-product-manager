@@ -16,7 +16,11 @@ import {
   Loader2,
   CheckCircle,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  Link2,
+  FileText,
+  Tag,
+  Globe
 } from "lucide-react";
 import { useState, useCallback } from "react";
 import type { Product, SeoIssue, Shop } from "@shared/schema";
@@ -203,6 +207,28 @@ export default function ProductDetail() {
     return html.replace(/<[^>]*>/g, "").trim();
   };
 
+  const extractSpecifications = (html: string): { label: string; value: string }[] => {
+    const specs: { label: string; value: string }[] = [];
+    const specPattern = /<span>([^<]+)<\/span>:\s*<span[^>]*>([^<]+)<\/span>/g;
+    let match;
+    while ((match = specPattern.exec(html)) !== null) {
+      specs.push({ label: match[1].trim(), value: match[2].trim() });
+    }
+    return specs;
+  };
+
+  const getPreviewUrl = (prod: typeof product, shopData: typeof shop) => {
+    if (!shopData || !prod?.handle) return null;
+    return `https://${shopData.shopDomain}/products/${prod.handle}`;
+  };
+
+  const getDescriptionText = (html: string) => {
+    const cleaned = html
+      .replace(/<h1>SPECIFICATIONS<\/h1>[^]*?(?=<div|<p[^>]*>(?!.*<span))/g, "")
+      .replace(/<p>\s*<span>[^<]+<\/span>:\s*<span[^>]*>[^<]+<\/span>\s*<\/p>/g, "");
+    return stripHtml(cleaned).substring(0, 500);
+  };
+
   if (productLoading) {
     return (
       <div className="space-y-6">
@@ -232,6 +258,9 @@ export default function ProductDetail() {
       </div>
     );
   }
+
+  const specifications = product.description ? extractSpecifications(product.description) : [];
+  const previewUrl = getPreviewUrl(product, shop);
 
   return (
     <div className="space-y-6">
@@ -283,6 +312,28 @@ export default function ProductDetail() {
         </div>
       </div>
 
+      {previewUrl && (
+        <Card className="bg-primary/5 border-primary/20">
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Globe className="w-5 h-5 text-primary" />
+                <div>
+                  <p className="font-medium text-sm">Preview URL</p>
+                  <p className="text-xs text-muted-foreground truncate max-w-xs">{previewUrl}</p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" asChild data-testid="link-preview-url">
+                <a href={previewUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="w-4 h-4 mr-2" />
+                  View on Store
+                </a>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-6 md:grid-cols-3">
         <Card className="md:col-span-1">
           <CardHeader className="pb-2">
@@ -308,14 +359,30 @@ export default function ProductDetail() {
                 <span className="text-muted-foreground">Price</span>
                 <span>${product.price || "0.00"}</span>
               </div>
+              {product.compareAtPrice && parseFloat(product.compareAtPrice) > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Compare At</span>
+                  <span className="line-through text-muted-foreground">${product.compareAtPrice}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Inventory</span>
                 <span>{product.inventoryQuantity || 0}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Handle</span>
-                <span className="truncate max-w-[120px]">{product.handle || "N/A"}</span>
+                <span className="text-muted-foreground">Vendor</span>
+                <span className="truncate max-w-[120px]">{product.vendor || "N/A"}</span>
               </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Product Type</span>
+                <span className="truncate max-w-[120px]">{product.productType || "N/A"}</span>
+              </div>
+              {product.barcode && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Barcode</span>
+                  <span className="truncate max-w-[120px]">{product.barcode}</span>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -382,6 +449,126 @@ export default function ProductDetail() {
               )}
             </CardContent>
           </Card>
+
+          <Card data-testid="card-seo-details">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Tag className="w-5 h-5" />
+                SEO Details
+              </CardTitle>
+              <CardDescription>
+                Search engine optimization fields for this product
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">SEO Title</label>
+                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-title">
+                    {product.title}
+                    <span className="text-xs text-muted-foreground ml-2">
+                      ({product.title.length} characters)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">URL Handle</label>
+                  <div className="text-sm bg-muted p-3 rounded font-mono" data-testid="text-seo-handle">
+                    /products/{product.handle || "N/A"}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">SKU</label>
+                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-sku">
+                    {product.sku || "Not set"}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Shopify Product ID</label>
+                  <div className="text-sm bg-muted p-3 rounded font-mono text-xs" data-testid="text-shopify-id">
+                    {product.shopifyProductId}
+                  </div>
+                </div>
+
+                {product.shopifyVariantId && (
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">Variant ID</label>
+                    <div className="text-sm bg-muted p-3 rounded font-mono text-xs">
+                      {product.shopifyVariantId}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Last Synced</label>
+                  <div className="text-sm bg-muted p-3 rounded">
+                    {product.lastSyncedAt 
+                      ? new Date(product.lastSyncedAt).toLocaleString() 
+                      : "Never"}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card data-testid="card-description">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5" />
+                Description
+              </CardTitle>
+              <CardDescription>
+                Product description content (meta description for SEO)
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {product.description ? (
+                <div className="space-y-4">
+                  <div className="text-sm text-muted-foreground bg-muted p-4 rounded max-h-48 overflow-y-auto" data-testid="text-description">
+                    {getDescriptionText(product.description) || "No description text found"}
+                    {getDescriptionText(product.description).length >= 500 && "..."}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Raw HTML length: {product.description.length} characters
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No description available</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {specifications.length > 0 && (
+            <Card data-testid="card-specifications">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Link2 className="w-5 h-5" />
+                  Specifications
+                </CardTitle>
+                <CardDescription>
+                  Product specifications extracted from description ({specifications.length} items)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {specifications.slice(0, 20).map((spec, index) => (
+                    <div key={index} className="flex justify-between text-sm p-2 bg-muted rounded">
+                      <span className="text-muted-foreground">{spec.label}</span>
+                      <span className="font-medium truncate max-w-[150px]">{spec.value}</span>
+                    </div>
+                  ))}
+                </div>
+                {specifications.length > 20 && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    +{specifications.length - 20} more specifications
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {pendingChanges.length > 0 && (
             <Card data-testid="card-pending-changes">
