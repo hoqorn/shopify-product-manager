@@ -662,9 +662,19 @@ export default function ProductDetail() {
           {pendingChanges.length > 0 && (
             <Card data-testid="card-pending-changes">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Wand2 className="w-5 h-5" />
-                  Before & After Changes
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Wand2 className="w-5 h-5" />
+                    Before & After Changes
+                  </div>
+                  {previewUrl && (
+                    <Button variant="outline" size="sm" asChild data-testid="link-preview-changes">
+                      <a href={previewUrl} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="w-3 h-3 mr-1" />
+                        View Live
+                      </a>
+                    </Button>
+                  )}
                 </CardTitle>
                 <CardDescription>
                   Review the AI-generated fixes below. Click "Apply Changes" to save all modifications.
