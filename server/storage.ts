@@ -2,10 +2,12 @@ import {
   type Shop, type InsertShop,
   type Product, type InsertProduct,
   type SyncLog, type InsertSyncLog,
-  shops, products, syncLogs
+  type SeoIssue, type InsertSeoIssue,
+  type SeoAudit, type InsertSeoAudit,
+  shops, products, syncLogs, seoIssues, seoAudits
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import pg from "pg";
 
 const pool = new pg.Pool({
@@ -35,6 +37,17 @@ export interface IStorage {
   // Sync log operations
   getSyncLogs(shopId: string): Promise<SyncLog[]>;
   createSyncLog(log: InsertSyncLog): Promise<SyncLog>;
+
+  // SEO operations
+  getSeoIssues(shopId: string): Promise<SeoIssue[]>;
+  getSeoIssuesByProduct(productId: string): Promise<SeoIssue[]>;
+  createSeoIssue(issue: InsertSeoIssue): Promise<SeoIssue>;
+  clearSeoIssues(shopId: string): Promise<void>;
+  resolveSeoIssue(id: string): Promise<void>;
+  getSeoAudits(shopId: string): Promise<SeoAudit[]>;
+  getLatestSeoAudit(shopId: string): Promise<SeoAudit | undefined>;
+  createSeoAudit(audit: InsertSeoAudit): Promise<SeoAudit>;
+  updateSeoAudit(id: string, updates: Partial<InsertSeoAudit>): Promise<SeoAudit | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -120,6 +133,47 @@ export class DatabaseStorage implements IStorage {
   async createSyncLog(log: InsertSyncLog): Promise<SyncLog> {
     const [newLog] = await db.insert(syncLogs).values(log).returning();
     return newLog;
+  }
+
+  // SEO operations
+  async getSeoIssues(shopId: string): Promise<SeoIssue[]> {
+    return db.select().from(seoIssues).where(eq(seoIssues.shopId, shopId)).orderBy(desc(seoIssues.createdAt));
+  }
+
+  async getSeoIssuesByProduct(productId: string): Promise<SeoIssue[]> {
+    return db.select().from(seoIssues).where(eq(seoIssues.productId, productId));
+  }
+
+  async createSeoIssue(issue: InsertSeoIssue): Promise<SeoIssue> {
+    const [newIssue] = await db.insert(seoIssues).values(issue).returning();
+    return newIssue;
+  }
+
+  async clearSeoIssues(shopId: string): Promise<void> {
+    await db.delete(seoIssues).where(eq(seoIssues.shopId, shopId));
+  }
+
+  async resolveSeoIssue(id: string): Promise<void> {
+    await db.update(seoIssues).set({ isResolved: true, updatedAt: new Date() }).where(eq(seoIssues.id, id));
+  }
+
+  async getSeoAudits(shopId: string): Promise<SeoAudit[]> {
+    return db.select().from(seoAudits).where(eq(seoAudits.shopId, shopId)).orderBy(desc(seoAudits.createdAt));
+  }
+
+  async getLatestSeoAudit(shopId: string): Promise<SeoAudit | undefined> {
+    const [audit] = await db.select().from(seoAudits).where(eq(seoAudits.shopId, shopId)).orderBy(desc(seoAudits.createdAt)).limit(1);
+    return audit;
+  }
+
+  async createSeoAudit(audit: InsertSeoAudit): Promise<SeoAudit> {
+    const [newAudit] = await db.insert(seoAudits).values(audit).returning();
+    return newAudit;
+  }
+
+  async updateSeoAudit(id: string, updates: Partial<InsertSeoAudit>): Promise<SeoAudit | undefined> {
+    const [updatedAudit] = await db.update(seoAudits).set(updates).where(eq(seoAudits.id, id)).returning();
+    return updatedAudit;
   }
 }
 

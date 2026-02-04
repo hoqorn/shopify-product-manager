@@ -11,6 +11,7 @@ import {
   verifyHmac,
   updateShopifyInventory,
 } from "./shopify";
+import { runSeoAudit } from "./seo-audit";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -307,6 +308,59 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error syncing:", error);
       res.status(500).json({ error: "Sync failed" });
+    }
+  });
+
+  // SEO Audit endpoints
+  app.get("/api/seo/issues", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+      const issues = await storage.getSeoIssues(shop.id);
+      res.json(issues);
+    } catch (error) {
+      console.error("Error getting SEO issues:", error);
+      res.status(500).json({ error: "Failed to get SEO issues" });
+    }
+  });
+
+  app.get("/api/seo/audit", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json(null);
+      }
+      const audit = await storage.getLatestSeoAudit(shop.id);
+      res.json(audit || null);
+    } catch (error) {
+      console.error("Error getting SEO audit:", error);
+      res.status(500).json({ error: "Failed to get SEO audit" });
+    }
+  });
+
+  app.post("/api/seo/audit", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const result = await runSeoAudit(shop.id);
+      res.json(result);
+    } catch (error) {
+      console.error("Error running SEO audit:", error);
+      res.status(500).json({ error: "Failed to run SEO audit" });
+    }
+  });
+
+  app.post("/api/seo/issues/:id/resolve", async (req, res) => {
+    try {
+      await storage.resolveSeoIssue(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error resolving SEO issue:", error);
+      res.status(500).json({ error: "Failed to resolve issue" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { Package, LayoutDashboard, RefreshCw, Settings, Store } from "lucide-react";
+import { Package, LayoutDashboard, RefreshCw, Settings, Store, Search } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -23,6 +23,11 @@ const menuItems = [
     title: "Products",
     url: "/products",
     icon: Package,
+  },
+  {
+    title: "SEO Audit",
+    url: "/seo",
+    icon: Search,
   },
   {
     title: "Sync",

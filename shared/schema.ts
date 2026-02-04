@@ -44,9 +44,40 @@ export const syncLogs = pgTable("sync_logs", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const seoIssues = pgTable("seo_issues", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id),
+  productId: varchar("product_id").references(() => products.id),
+  resourceType: text("resource_type").notNull(),
+  resourceId: text("resource_id").notNull(),
+  resourceTitle: text("resource_title"),
+  issueType: text("issue_type").notNull(),
+  severity: text("severity").notNull(),
+  message: text("message").notNull(),
+  currentValue: text("current_value"),
+  recommendation: text("recommendation"),
+  isResolved: boolean("is_resolved").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const seoAudits = pgTable("seo_audits", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id),
+  status: text("status").notNull(),
+  totalProducts: integer("total_products").default(0),
+  issuesFound: integer("issues_found").default(0),
+  criticalCount: integer("critical_count").default(0),
+  warningCount: integer("warning_count").default(0),
+  infoCount: integer("info_count").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertShopSchema = createInsertSchema(shops).omit({ id: true, installedAt: true });
 export const insertProductSchema = createInsertSchema(products).omit({ id: true, lastSyncedAt: true });
 export const insertSyncLogSchema = createInsertSchema(syncLogs).omit({ id: true, createdAt: true });
+export const insertSeoIssueSchema = createInsertSchema(seoIssues).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertSeoAuditSchema = createInsertSchema(seoAudits).omit({ id: true, createdAt: true });
 
 export type InsertShop = z.infer<typeof insertShopSchema>;
 export type Shop = typeof shops.$inferSelect;
@@ -56,6 +87,12 @@ export type Product = typeof products.$inferSelect;
 
 export type InsertSyncLog = z.infer<typeof insertSyncLogSchema>;
 export type SyncLog = typeof syncLogs.$inferSelect;
+
+export type InsertSeoIssue = z.infer<typeof insertSeoIssueSchema>;
+export type SeoIssue = typeof seoIssues.$inferSelect;
+
+export type InsertSeoAudit = z.infer<typeof insertSeoAuditSchema>;
+export type SeoAudit = typeof seoAudits.$inferSelect;
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
