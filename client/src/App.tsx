@@ -10,8 +10,26 @@ import Dashboard from "@/pages/dashboard";
 import Products from "@/pages/products";
 import SeoAudit from "@/pages/seo";
 import Sync from "@/pages/sync";
-import Settings from "@/pages/settings";
 import NotFound from "@/pages/not-found";
+import SettingsIndex from "@/pages/settings/index";
+import UrlCanonicalSettings from "@/pages/settings/url-canonical";
+import MetaTitleSettings from "@/pages/settings/meta-title";
+import MetaDescriptionSettings from "@/pages/settings/meta-description";
+import TagsSettings from "@/pages/settings/tags";
+import ShortDescriptionSettings from "@/pages/settings/short-description";
+import FullDescriptionSettings from "@/pages/settings/full-description";
+import SpecificationsSettings from "@/pages/settings/specifications";
+import ImagesSettings from "@/pages/settings/images";
+import StructuredDataSettings from "@/pages/settings/structured-data";
+import IndexingSettings from "@/pages/settings/indexing";
+import SitemapsSettings from "@/pages/settings/sitemaps";
+import RedirectsSettings from "@/pages/settings/redirects";
+import OpenGraphSettings from "@/pages/settings/open-graph";
+import InternalLinkingSettings from "@/pages/settings/internal-linking";
+import AuditsSettings from "@/pages/settings/audits";
+import BulkToolsSettings from "@/pages/settings/bulk-tools";
+import ChangeLogsSettings from "@/pages/settings/change-logs";
+import IntegrationsSettings from "@/pages/settings/integrations";
 
 function Router() {
   return (
@@ -20,7 +38,25 @@ function Router() {
       <Route path="/products" component={Products} />
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
-      <Route path="/settings" component={Settings} />
+      <Route path="/settings" component={SettingsIndex} />
+      <Route path="/settings/urlCanonical" component={UrlCanonicalSettings} />
+      <Route path="/settings/metaTitle" component={MetaTitleSettings} />
+      <Route path="/settings/metaDescription" component={MetaDescriptionSettings} />
+      <Route path="/settings/tags" component={TagsSettings} />
+      <Route path="/settings/shortDescription" component={ShortDescriptionSettings} />
+      <Route path="/settings/fullDescription" component={FullDescriptionSettings} />
+      <Route path="/settings/specifications" component={SpecificationsSettings} />
+      <Route path="/settings/images" component={ImagesSettings} />
+      <Route path="/settings/structuredData" component={StructuredDataSettings} />
+      <Route path="/settings/indexing" component={IndexingSettings} />
+      <Route path="/settings/sitemaps" component={SitemapsSettings} />
+      <Route path="/settings/redirects" component={RedirectsSettings} />
+      <Route path="/settings/openGraph" component={OpenGraphSettings} />
+      <Route path="/settings/internalLinking" component={InternalLinkingSettings} />
+      <Route path="/settings/audits" component={AuditsSettings} />
+      <Route path="/settings/bulkTools" component={BulkToolsSettings} />
+      <Route path="/settings/changeLogs" component={ChangeLogsSettings} />
+      <Route path="/settings/integrations" component={IntegrationsSettings} />
       <Route component={NotFound} />
     </Switch>
   );

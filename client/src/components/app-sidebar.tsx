@@ -44,6 +44,11 @@ const menuItems = [
 export function AppSidebar() {
   const [location] = useLocation();
 
+  const isActive = (url: string) => {
+    if (url === "/") return location === "/";
+    return location === url || location.startsWith(url + "/");
+  };
+
   return (
     <Sidebar>
       <SidebarHeader className="p-4 border-b border-sidebar-border">
@@ -66,7 +71,7 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
-                    isActive={location === item.url}
+                    isActive={isActive(item.url)}
                     data-testid={`nav-${item.title.toLowerCase()}`}
                   >
                     <Link href={item.url}>
