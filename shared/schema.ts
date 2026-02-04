@@ -94,11 +94,23 @@ export type SeoIssue = typeof seoIssues.$inferSelect;
 export type InsertSeoAudit = z.infer<typeof insertSeoAuditSchema>;
 export type SeoAudit = typeof seoAudits.$inferSelect;
 
+export const shopSettings = pgTable("shop_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id).unique(),
+  settingsJson: text("settings_json").notNull().default("{}"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
 });
+
+export const insertShopSettingsSchema = createInsertSchema(shopSettings).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertShopSettings = z.infer<typeof insertShopSettingsSchema>;
+export type ShopSettings = typeof shopSettings.$inferSelect;
 
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,

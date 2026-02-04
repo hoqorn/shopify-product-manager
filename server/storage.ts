@@ -4,11 +4,13 @@ import {
   type SyncLog, type InsertSyncLog,
   type SeoIssue, type InsertSeoIssue,
   type SeoAudit, type InsertSeoAudit,
-  shops, products, syncLogs, seoIssues, seoAudits
+  type ShopSettings,
+  shops, products, syncLogs, seoIssues, seoAudits, shopSettings
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, desc, and } from "drizzle-orm";
 import pg from "pg";
+import { type SeoSettings, type SettingsSection, defaultSettings, getDefaultsForSection } from "@shared/settings-defaults";
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
@@ -48,6 +50,12 @@ export interface IStorage {
   getLatestSeoAudit(shopId: string): Promise<SeoAudit | undefined>;
   createSeoAudit(audit: InsertSeoAudit): Promise<SeoAudit>;
   updateSeoAudit(id: string, updates: Partial<InsertSeoAudit>): Promise<SeoAudit | undefined>;
+
+  // Settings operations
+  getSettings(shopId: string): Promise<SeoSettings>;
+  saveSettings(shopId: string, settings: Partial<SeoSettings>): Promise<SeoSettings>;
+  saveSection<K extends SettingsSection>(shopId: string, section: K, data: SeoSettings[K]): Promise<SeoSettings>;
+  resetSection(shopId: string, section: SettingsSection): Promise<SeoSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -174,6 +182,48 @@ export class DatabaseStorage implements IStorage {
   async updateSeoAudit(id: string, updates: Partial<InsertSeoAudit>): Promise<SeoAudit | undefined> {
     const [updatedAudit] = await db.update(seoAudits).set(updates).where(eq(seoAudits.id, id)).returning();
     return updatedAudit;
+  }
+
+  // Settings operations
+  async getSettings(shopId: string): Promise<SeoSettings> {
+    const [record] = await db.select().from(shopSettings).where(eq(shopSettings.shopId, shopId));
+    if (!record) {
+      return { ...defaultSettings };
+    }
+    try {
+      const parsed = JSON.parse(record.settingsJson);
+      return { ...defaultSettings, ...parsed };
+    } catch {
+      return { ...defaultSettings };
+    }
+  }
+
+  async saveSettings(shopId: string, settings: Partial<SeoSettings>): Promise<SeoSettings> {
+    const current = await this.getSettings(shopId);
+    const merged = { ...current, ...settings };
+    const settingsJson = JSON.stringify(merged);
+
+    const [existing] = await db.select().from(shopSettings).where(eq(shopSettings.shopId, shopId));
+    if (existing) {
+      await db.update(shopSettings)
+        .set({ settingsJson, updatedAt: new Date() })
+        .where(eq(shopSettings.shopId, shopId));
+    } else {
+      await db.insert(shopSettings).values({ shopId, settingsJson });
+    }
+    return merged;
+  }
+
+  async saveSection<K extends SettingsSection>(shopId: string, section: K, data: SeoSettings[K]): Promise<SeoSettings> {
+    const current = await this.getSettings(shopId);
+    (current as unknown as Record<string, unknown>)[section] = data;
+    return this.saveSettings(shopId, current);
+  }
+
+  async resetSection(shopId: string, section: SettingsSection): Promise<SeoSettings> {
+    const current = await this.getSettings(shopId);
+    (current as unknown as Record<string, unknown>)[section] = getDefaultsForSection(section);
+    return this.saveSettings(shopId, current);
   }
 }
 
