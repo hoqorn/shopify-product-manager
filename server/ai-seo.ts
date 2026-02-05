@@ -119,7 +119,7 @@ WRITING STYLE:
 - Persuasive call-to-action phrases
 - No fluff or repetitive content
 
-Only respond with the HTML-formatted description, nothing else.`,
+Only respond with the HTML-formatted description. Do NOT include markdown code fences like \`\`\`html or \`\`\`. Just output the raw HTML directly.`,
       },
       {
         role: "user",
@@ -135,7 +135,10 @@ Generate a professionally formatted, keyword-optimized product description:`,
     temperature: 0.7,
   });
 
-  return response.choices[0]?.message?.content?.trim() || currentDesc;
+  let result = response.choices[0]?.message?.content?.trim() || currentDesc;
+  // Remove markdown code fences if AI added them
+  result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
+  return result;
 }
 
 export async function generateFieldFix(
