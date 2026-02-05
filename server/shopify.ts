@@ -312,35 +312,73 @@ export async function fetchShopifyCollections(shopDomain: string, accessToken: s
   const client = new shopify.clients.Rest({ session });
   const collections: Array<{ id: string; title: string; handle: string; productsCount: number }> = [];
 
-  // Fetch custom collections
-  const customResponse = await client.get({
-    path: "custom_collections",
-    query: { limit: "250" },
-  });
-  const customCollections = (customResponse.body as any).custom_collections || [];
-  for (const col of customCollections) {
-    collections.push({
-      id: col.id.toString(),
-      title: col.title,
-      handle: col.handle,
-      productsCount: col.products_count || 0,
-    });
+  // Helper function to get product count for a collection
+  async function getCollectionProductCount(collectionId: string): Promise<number> {
+    try {
+      const response = await client.get({
+        path: "products/count",
+        query: { collection_id: collectionId },
+      });
+      return (response.body as any).count || 0;
+    } catch (error) {
+      console.error(`Error fetching product count for collection ${collectionId}:`, error);
+      return 0;
+    }
   }
 
-  // Fetch smart collections
-  const smartResponse = await client.get({
-    path: "smart_collections",
-    query: { limit: "250" },
-  });
-  const smartCollections = (smartResponse.body as any).smart_collections || [];
-  for (const col of smartCollections) {
-    collections.push({
-      id: col.id.toString(),
-      title: col.title,
-      handle: col.handle,
-      productsCount: col.products_count || 0,
+  // Fetch custom collections with pagination
+  let customPageInfo: string | undefined;
+  do {
+    const query: Record<string, string> = { limit: "250" };
+    if (customPageInfo) {
+      query.page_info = customPageInfo;
+    }
+    
+    const customResponse = await client.get({
+      path: "custom_collections",
+      query,
     });
-  }
+    const customCollections = (customResponse.body as any).custom_collections || [];
+    for (const col of customCollections) {
+      const productsCount = await getCollectionProductCount(col.id.toString());
+      collections.push({
+        id: col.id.toString(),
+        title: col.title,
+        handle: col.handle,
+        productsCount,
+      });
+    }
+    
+    const pageInfo = customResponse.pageInfo;
+    customPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
+  } while (customPageInfo);
+
+  // Fetch smart collections with pagination
+  let smartPageInfo: string | undefined;
+  do {
+    const query: Record<string, string> = { limit: "250" };
+    if (smartPageInfo) {
+      query.page_info = smartPageInfo;
+    }
+    
+    const smartResponse = await client.get({
+      path: "smart_collections",
+      query,
+    });
+    const smartCollections = (smartResponse.body as any).smart_collections || [];
+    for (const col of smartCollections) {
+      const productsCount = await getCollectionProductCount(col.id.toString());
+      collections.push({
+        id: col.id.toString(),
+        title: col.title,
+        handle: col.handle,
+        productsCount,
+      });
+    }
+    
+    const pageInfo = smartResponse.pageInfo;
+    smartPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
+  } while (smartPageInfo);
 
   return collections;
 }
@@ -490,6 +528,20 @@ export async function fetchShopifyCollectionsWithDetails(
   const client = new shopify.clients.Rest({ session });
   const collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }> = [];
 
+  // Helper function to get product count for a collection
+  async function getCollectionProductCount(collectionId: string): Promise<number> {
+    try {
+      const response = await client.get({
+        path: "products/count",
+        query: { collection_id: collectionId },
+      });
+      return (response.body as any).count || 0;
+    } catch (error) {
+      console.error(`Error fetching product count for collection ${collectionId}:`, error);
+      return 0;
+    }
+  }
+
   // Fetch custom collections with pagination
   let customPageInfo: string | undefined;
   do {
@@ -505,12 +557,13 @@ export async function fetchShopifyCollectionsWithDetails(
     
     const customCollections = (customResponse.body as any).custom_collections || [];
     for (const col of customCollections) {
+      const productsCount = await getCollectionProductCount(col.id.toString());
       collections.push({
         id: col.id.toString(),
         title: col.title,
         handle: col.handle,
         bodyHtml: col.body_html || "",
-        productsCount: col.products_count || 0,
+        productsCount,
         collectionType: 'custom',
       });
     }
@@ -535,12 +588,13 @@ export async function fetchShopifyCollectionsWithDetails(
     
     const smartCollections = (smartResponse.body as any).smart_collections || [];
     for (const col of smartCollections) {
+      const productsCount = await getCollectionProductCount(col.id.toString());
       collections.push({
         id: col.id.toString(),
         title: col.title,
         handle: col.handle,
         bodyHtml: col.body_html || "",
-        productsCount: col.products_count || 0,
+        productsCount,
         collectionType: 'smart',
       });
     }
