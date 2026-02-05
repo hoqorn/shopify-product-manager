@@ -847,114 +847,187 @@ export async function registerRoutes(
       const products = await storage.getProducts(shop.id);
       const productMap = new Map(products.map((p) => [p.id, p]));
 
-      // Send start event
-      res.write(`data: ${JSON.stringify({ type: "start", total: productIdsWithIssues.length })}\n\n`);
+      const BATCH_SIZE = 50;
+      const totalProducts = productIdsWithIssues.length;
+      const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+
+      // Send start event with batch info
+      res.write(`data: ${JSON.stringify({ 
+        type: "start", 
+        total: totalProducts,
+        batchSize: BATCH_SIZE,
+        totalBatches
+      })}\n\n`);
 
       let appliedCount = 0;
+      let errorCount = 0;
 
-      for (let i = 0; i < productIdsWithIssues.length; i++) {
-        const productId = productIdsWithIssues[i];
-        const product = productMap.get(productId);
-        if (!product) continue;
+      for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+        const batchStart = batchIndex * BATCH_SIZE;
+        const batchEnd = Math.min(batchStart + BATCH_SIZE, totalProducts);
+        const batchProducts = productIdsWithIssues.slice(batchStart, batchEnd);
 
-        try {
-          // Generate all 5 field fixes for this product (like "Fix All Issues" on product page)
-          res.write(`data: ${JSON.stringify({ type: "generating", current: i + 1, total: productIdsWithIssues.length, product: product.title })}\n\n`);
+        // Send batch start event
+        res.write(`data: ${JSON.stringify({ 
+          type: "batch_start", 
+          batch: batchIndex + 1, 
+          totalBatches,
+          batchStart: batchStart + 1,
+          batchEnd,
+          batchSize: batchProducts.length
+        })}\n\n`);
 
-          const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
-            generateFieldFix(product, "title"),
-            generateFieldFix(product, "description", true), // keyword optimized
-            generateFieldFix(product, "handle"),
-            generateFieldFix(product, "imageAlt"),
-            generateFieldFix(product, "imageFilename"),
-          ]);
+        for (let i = 0; i < batchProducts.length; i++) {
+          const globalIndex = batchStart + i;
+          const productId = batchProducts[i];
+          const product = productMap.get(productId);
+          if (!product) continue;
 
-          // Apply image changes first if product has an image
-          let imageApplied = false;
-          if (product.imageUrl) {
-            let imageId = product.imageId;
-            if (!imageId) {
-              // Fetch imageId from Shopify if missing
-              const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
-              if (imageData) {
-                imageId = imageData.imageId;
-                await storage.updateProduct(productId, { imageId: imageData.imageId });
+          try {
+            // Log: generating fixes
+            res.write(`data: ${JSON.stringify({ 
+              type: "log", 
+              action: "generating",
+              current: globalIndex + 1, 
+              total: totalProducts, 
+              product: product.title,
+              message: `Generating AI fixes for "${product.title}"...`
+            })}\n\n`);
+
+            const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
+              generateFieldFix(product, "title"),
+              generateFieldFix(product, "description", true),
+              generateFieldFix(product, "handle"),
+              generateFieldFix(product, "imageAlt"),
+              generateFieldFix(product, "imageFilename"),
+            ]);
+
+            // Log: applying image
+            let imageApplied = false;
+            if (product.imageUrl) {
+              res.write(`data: ${JSON.stringify({ 
+                type: "log", 
+                action: "image",
+                current: globalIndex + 1, 
+                total: totalProducts, 
+                product: product.title,
+                message: `Updating image for "${product.title}"...`
+              })}\n\n`);
+
+              let imageId = product.imageId;
+              if (!imageId) {
+                const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
+                if (imageData) {
+                  imageId = imageData.imageId;
+                  await storage.updateProduct(productId, { imageId: imageData.imageId });
+                }
+              }
+              if (imageId) {
+                const newImage = await replaceProductImage(
+                  shop.shopDomain,
+                  shop.accessToken,
+                  product.shopifyProductId,
+                  imageId,
+                  product.imageUrl,
+                  imageFilename,
+                  imageAlt
+                );
+                if (newImage) {
+                  await storage.updateProduct(productId, {
+                    imageUrl: newImage.src,
+                    imageAlt: newImage.alt || imageAlt,
+                    imageId: newImage.id.toString(),
+                  });
+                  imageApplied = true;
+                }
               }
             }
-            if (imageId) {
-              const newImage = await replaceProductImage(
-                shop.shopDomain,
-                shop.accessToken,
-                product.shopifyProductId,
-                imageId,
-                product.imageUrl,
-                imageFilename,
-                imageAlt
-              );
-              if (newImage) {
-                await storage.updateProduct(productId, {
-                  imageUrl: newImage.src,
-                  imageAlt: newImage.alt || imageAlt,
-                  imageId: newImage.id.toString(),
-                });
-                imageApplied = true;
-              }
+
+            // Log: applying SEO
+            res.write(`data: ${JSON.stringify({ 
+              type: "log", 
+              action: "seo",
+              current: globalIndex + 1, 
+              total: totalProducts, 
+              product: product.title,
+              message: `Saving SEO changes to Shopify for "${product.title}"...`
+            })}\n\n`);
+
+            const seoUpdates: Record<string, any> = { 
+              title, 
+              body_html: description, 
+              handle 
+            };
+
+            await updateShopifyProduct(
+              shop.shopDomain,
+              shop.accessToken,
+              product.shopifyProductId,
+              seoUpdates
+            );
+
+            await storage.updateProduct(productId, {
+              title,
+              description,
+              handle,
+              imageAlt: imageApplied ? undefined : imageAlt,
+            });
+
+            const productIssues = unresolvedIssues.filter(i => i.productId === productId);
+            for (const issue of productIssues) {
+              await storage.resolveSeoIssue(issue.id);
             }
+
+            appliedCount++;
+            res.write(`data: ${JSON.stringify({ 
+              type: "applied", 
+              current: globalIndex + 1, 
+              total: totalProducts, 
+              product: product.title,
+              fixes: { title, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null },
+              message: `✓ Fixed "${product.title}"`
+            })}\n\n`);
+
+          } catch (err) {
+            console.error(`Error fixing product ${productId}:`, err);
+            errorCount++;
+            res.write(`data: ${JSON.stringify({ 
+              type: "error_product", 
+              current: globalIndex + 1, 
+              total: totalProducts, 
+              product: product.title,
+              error: "Failed to apply fixes",
+              message: `✗ Error fixing "${product.title}"`
+            })}\n\n`);
           }
 
-          // Apply SEO text changes to Shopify
-          const seoUpdates: Record<string, any> = { 
-            title, 
-            body_html: description, 
-            handle 
-          };
-
-          await updateShopifyProduct(
-            shop.shopDomain,
-            shop.accessToken,
-            product.shopifyProductId,
-            seoUpdates
-          );
-
-          // Update local database
-          await storage.updateProduct(productId, {
-            title,
-            description,
-            handle,
-            imageAlt: imageApplied ? undefined : imageAlt,
-          });
-
-          // Mark related issues as resolved
-          const productIssues = unresolvedIssues.filter(i => i.productId === productId);
-          for (const issue of productIssues) {
-            await storage.resolveSeoIssue(issue.id);
-          }
-
-          appliedCount++;
-          res.write(`data: ${JSON.stringify({ 
-            type: "applied", 
-            current: i + 1, 
-            total: productIdsWithIssues.length, 
-            product: product.title,
-            fixes: { title, description, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null }
-          })}\n\n`);
-
-        } catch (err) {
-          console.error(`Error fixing product ${productId}:`, err);
-          res.write(`data: ${JSON.stringify({ 
-            type: "error_product", 
-            current: i + 1, 
-            total: productIdsWithIssues.length, 
-            product: product.title,
-            error: "Failed to apply fixes"
-          })}\n\n`);
+          // Small delay between products
+          await new Promise(resolve => setTimeout(resolve, 200));
         }
 
-        // Small delay between products
-        await new Promise(resolve => setTimeout(resolve, 300));
+        // Send batch complete event
+        res.write(`data: ${JSON.stringify({ 
+          type: "batch_complete", 
+          batch: batchIndex + 1, 
+          totalBatches,
+          appliedInBatch: batchProducts.length,
+          totalApplied: appliedCount,
+          message: `Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`
+        })}\n\n`);
+
+        // Brief pause between batches
+        if (batchIndex < totalBatches - 1) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
       }
 
-      res.write(`data: ${JSON.stringify({ type: "complete", applied: appliedCount, total: productIdsWithIssues.length })}\n\n`);
+      res.write(`data: ${JSON.stringify({ 
+        type: "complete", 
+        applied: appliedCount, 
+        total: totalProducts,
+        errors: errorCount,
+        message: `Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`
+      })}\n\n`);
       res.end();
     } catch (error) {
       console.error("Error in bulk fix:", error);

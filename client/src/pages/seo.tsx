@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Loader2 } from "lucide-react";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import type { SeoIssue, SeoAudit, Shop } from "@shared/schema";
@@ -16,11 +16,16 @@ interface AppliedFix {
   product: string;
   fixes: {
     title: string;
-    description: string;
     handle: string;
     imageAlt: string;
     imageFilename: string | null;
   };
+}
+
+interface LogEntry {
+  message: string;
+  type: "info" | "success" | "error" | "batch";
+  timestamp: Date;
 }
 
 export default function SeoAuditPage() {
@@ -29,14 +34,34 @@ export default function SeoAuditPage() {
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [bulkFixing, setBulkFixing] = useState(false);
-  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0, status: "" });
+  const [bulkFixProgress, setBulkFixProgress] = useState({ 
+    current: 0, 
+    total: 0, 
+    status: "",
+    batch: 0,
+    totalBatches: 0
+  });
   const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
+  const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
   const [showFixes, setShowFixes] = useState(false);
+  const logContainerRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll log to bottom
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [progressLog]);
+
+  const addLogEntry = useCallback((message: string, type: LogEntry["type"]) => {
+    setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
+  }, []);
 
   const runBulkFix = useCallback(async () => {
     setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0, status: "" });
+    setBulkFixProgress({ current: 0, total: 0, status: "", batch: 0, totalBatches: 0 });
     setAppliedFixes([]);
+    setProgressLog([]);
     setShowFixes(true);
 
     try {
@@ -59,36 +84,58 @@ export default function SeoAuditPage() {
           if (!line.startsWith("data: ")) continue;
           try {
             const event = JSON.parse(line.slice(6));
+            
             if (event.type === "start") {
-              setBulkFixProgress({ current: 0, total: event.total, status: "Starting..." });
+              setBulkFixProgress({ 
+                current: 0, 
+                total: event.total, 
+                status: "Starting...",
+                batch: 0,
+                totalBatches: event.totalBatches || 1
+              });
+              addLogEntry(`Starting AI Bulk Fix for ${event.total} products (${event.totalBatches} batches of ${event.batchSize})`, "info");
               if (event.total === 0) {
                 toast({
                   title: "No Products to Fix",
                   description: "All products have been optimized. Run an audit first.",
                 });
               }
-            } else if (event.type === "generating") {
-              setBulkFixProgress({ 
+            } else if (event.type === "batch_start") {
+              setBulkFixProgress((prev) => ({ 
+                ...prev, 
+                batch: event.batch,
+                totalBatches: event.totalBatches,
+                status: `Batch ${event.batch}/${event.totalBatches}` 
+              }));
+              addLogEntry(`━━━ Batch ${event.batch}/${event.totalBatches} (products ${event.batchStart}-${event.batchEnd}) ━━━`, "batch");
+            } else if (event.type === "log") {
+              setBulkFixProgress((prev) => ({ 
+                ...prev, 
                 current: event.current, 
-                total: event.total, 
-                status: `Generating fixes for: ${event.product}` 
-              });
+                status: event.message 
+              }));
+              addLogEntry(event.message, "info");
             } else if (event.type === "applied") {
-              setBulkFixProgress({ 
+              setBulkFixProgress((prev) => ({ 
+                ...prev, 
                 current: event.current, 
-                total: event.total, 
-                status: `Applied fixes to: ${event.product}` 
-              });
+                status: event.message 
+              }));
               setAppliedFixes((prev) => [...prev, { product: event.product, fixes: event.fixes }]);
+              addLogEntry(event.message, "success");
             } else if (event.type === "error_product") {
-              setBulkFixProgress({ 
+              setBulkFixProgress((prev) => ({ 
+                ...prev, 
                 current: event.current, 
-                total: event.total, 
-                status: `Failed: ${event.product}` 
-              });
+                status: event.message 
+              }));
+              addLogEntry(event.message, "error");
+            } else if (event.type === "batch_complete") {
+              addLogEntry(event.message, "batch");
             } else if (event.type === "complete") {
               queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
               queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+              addLogEntry(event.message, "success");
               toast({
                 title: "Bulk Fix Complete",
                 description: event.applied > 0
@@ -96,6 +143,7 @@ export default function SeoAuditPage() {
                   : "No products were fixed.",
               });
             } else if (event.type === "error") {
+              addLogEntry(`Error: ${event.error}`, "error");
               toast({
                 title: "Bulk Fix Error",
                 description: event.error || "An error occurred.",
@@ -110,6 +158,7 @@ export default function SeoAuditPage() {
         }
       }
     } catch (error) {
+      addLogEntry("Failed to connect to AI service", "error");
       toast({
         title: "Bulk Fix Failed",
         description: "Failed to connect to AI service. Please try again.",
@@ -118,7 +167,7 @@ export default function SeoAuditPage() {
     } finally {
       setBulkFixing(false);
     }
-  }, [toast]);
+  }, [toast, addLogEntry]);
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({
     queryKey: ["/api/shop"],
@@ -322,68 +371,95 @@ export default function SeoAuditPage() {
             </CardTitle>
             <CardDescription>
               {bulkFixing
-                ? bulkFixProgress.status || `Processing ${bulkFixProgress.current}/${bulkFixProgress.total} products...`
+                ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
                 : `${appliedFixes.length} products fixed and saved to Shopify!`}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            {bulkFixing && (
-              <div className="mb-4 space-y-2">
-                <Progress
-                  value={
-                    bulkFixProgress.total > 0
-                      ? (bulkFixProgress.current / bulkFixProgress.total) * 100
-                      : 0
-                  }
-                  className="h-2"
-                />
-                <p className="text-sm text-muted-foreground text-center">
-                  {bulkFixProgress.current} / {bulkFixProgress.total} products
-                </p>
+          <CardContent className="space-y-4">
+            {/* Progress bar */}
+            <div className="space-y-2">
+              <Progress
+                value={
+                  bulkFixProgress.total > 0
+                    ? (bulkFixProgress.current / bulkFixProgress.total) * 100
+                    : 0
+                }
+                className="h-2"
+              />
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{bulkFixProgress.current} / {bulkFixProgress.total} products</span>
+                {bulkFixProgress.totalBatches > 0 && (
+                  <span>Batch {bulkFixProgress.batch} of {bulkFixProgress.totalBatches}</span>
+                )}
+              </div>
+            </div>
+
+            {/* Real-time progress log */}
+            <div className="space-y-2">
+              <h4 className="text-sm font-medium">Progress Log</h4>
+              <div 
+                ref={logContainerRef}
+                className="bg-muted/50 rounded-lg p-3 h-[300px] overflow-y-auto font-mono text-xs space-y-1"
+                data-testid="progress-log"
+              >
+                {progressLog.length === 0 ? (
+                  <p className="text-muted-foreground text-center py-8">
+                    {bulkFixing ? "Starting..." : "Click 'AI Bulk Fix' to begin"}
+                  </p>
+                ) : (
+                  progressLog.map((entry, index) => (
+                    <div 
+                      key={index} 
+                      className={`py-0.5 ${
+                        entry.type === "success" ? "text-green-600 dark:text-green-400" :
+                        entry.type === "error" ? "text-red-600 dark:text-red-400" :
+                        entry.type === "batch" ? "text-primary font-medium" :
+                        "text-muted-foreground"
+                      }`}
+                    >
+                      <span className="opacity-50 mr-2">
+                        {entry.timestamp.toLocaleTimeString()}
+                      </span>
+                      {entry.message}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Summary of applied fixes */}
+            {appliedFixes.length > 0 && !bulkFixing && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 text-green-600" />
+                  Fixed Products ({appliedFixes.length})
+                </h4>
+                <div className="grid gap-2 max-h-[200px] overflow-y-auto">
+                  {appliedFixes.slice(0, 20).map((fix, index) => (
+                    <div
+                      key={index}
+                      className="p-2 border rounded text-xs flex items-center justify-between gap-2"
+                      data-testid={`applied-fix-${index}`}
+                    >
+                      <span className="font-medium truncate">{fix.product}</span>
+                      <div className="flex gap-1 shrink-0">
+                        <Badge variant="outline" className="text-[10px]">Title</Badge>
+                        <Badge variant="outline" className="text-[10px]">Handle</Badge>
+                        <Badge variant="outline" className="text-[10px]">Alt</Badge>
+                        {fix.fixes.imageFilename && (
+                          <Badge variant="outline" className="text-[10px]">File</Badge>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  {appliedFixes.length > 20 && (
+                    <p className="text-muted-foreground text-center text-xs py-1">
+                      +{appliedFixes.length - 20} more products fixed
+                    </p>
+                  )}
+                </div>
               </div>
             )}
-            {appliedFixes.length > 0 ? (
-              <div className="space-y-3 max-h-[400px] overflow-y-auto">
-                {appliedFixes.map((fix, index) => (
-                  <div
-                    key={index}
-                    className="p-3 border rounded-lg space-y-2"
-                    data-testid={`applied-fix-${index}`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-primary" />
-                      <span className="font-medium text-sm truncate">
-                        {fix.product}
-                      </span>
-                    </div>
-                    <div className="grid gap-1 text-xs">
-                      <div className="flex gap-2">
-                        <Badge variant="outline" className="shrink-0">Title</Badge>
-                        <span className="truncate text-muted-foreground">{fix.fixes.title}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <Badge variant="outline" className="shrink-0">Handle</Badge>
-                        <span className="truncate text-muted-foreground">{fix.fixes.handle}</span>
-                      </div>
-                      <div className="flex gap-2">
-                        <Badge variant="outline" className="shrink-0">Image Alt</Badge>
-                        <span className="truncate text-muted-foreground">{fix.fixes.imageAlt}</span>
-                      </div>
-                      {fix.fixes.imageFilename && (
-                        <div className="flex gap-2">
-                          <Badge variant="outline" className="shrink-0">Image File</Badge>
-                          <span className="truncate text-muted-foreground">{fix.fixes.imageFilename}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : !bulkFixing ? (
-              <p className="text-muted-foreground text-center py-4">
-                No products fixed yet. Click "AI Bulk Fix" to optimize all products with SEO issues.
-              </p>
-            ) : null}
           </CardContent>
         </Card>
       )}
