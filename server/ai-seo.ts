@@ -440,6 +440,10 @@ Generate 3 helpful FAQs:`;
 
 export interface CategorySuggestion {
   name: string;
+  handle: string;
+  description: string;
+  tier: number;
+  parentCategory: string | null;
   productIds: string[];
   productTitles: string[];
   confidence: number;
@@ -456,29 +460,30 @@ export async function categorizeProducts(products: Product[]): Promise<CategoryS
     vendor: p.vendor || "",
   }));
 
-  const systemPrompt = `You are an e-commerce category expert. Analyze products and create a hierarchical category structure.
+  const systemPrompt = `You are an SEO and e-commerce category expert. Create a complete hierarchical category structure with SEO-optimized names.
+
+IMPORTANT: Create ALL tier levels separately. If you have "Electronics > Kitchen Appliances", you must also create "Electronics" as a separate tier 1 category.
 
 RULES:
-- Create a multi-tier category hierarchy using " > " as separator (e.g., "Electronics > Power Banks", "Electronics > Kitchen Appliances")
-- Use 2-3 levels of hierarchy where appropriate
-- Top-level categories should be broad (e.g., "Electronics", "Clothing", "Home & Garden", "Sports & Outdoors")
-- Sub-categories should be specific product types or use cases
-- Each product should belong to exactly one category (the most specific one)
-- Create 5-15 meaningful categories total
-- Products that fit a subcategory should be in the subcategory, not the parent
+- Create parent categories (tier 1), subcategories (tier 2), and specific categories (tier 3)
+- Each tier level must be a separate entry in the response
+- Use SEO-friendly names with target keywords (e.g., "Best Power Banks & Chargers", "Premium Kitchen Appliances")
+- Create URL-friendly handles (lowercase, hyphens, no special chars)
+- Write compelling SEO descriptions (50-160 chars) with keywords
+- Products should only be in the most specific (leaf) category
+- Parent categories can have empty productIds if all products are in subcategories
 
-HIERARCHY EXAMPLES:
-- Electronics > Power Banks
-- Electronics > Kitchen Appliances
-- Electronics > Audio > Headphones
-- Clothing > Women > Dresses
-- Home & Garden > Kitchen > Cookware
-- Sports & Outdoors > Fitness Equipment
+TIER STRUCTURE:
+- Tier 1 (Parent): "Electronics" - broad categories
+- Tier 2 (Sub): "Electronics > Power Banks" - specific types
+- Tier 3 (Specific): "Electronics > Audio > Wireless Headphones" - very specific
 
-Return as JSON array:
-[{"name": "Parent > Subcategory > Specific", "productIds": ["id1", "id2"], "confidence": 0.9}]
+Return as JSON array with ALL tier levels:
+[
+  {"name": "Electronics", "handle": "electronics", "description": "Shop top electronics, gadgets, and tech accessories", "tier": 1, "parentCategory": null, "productIds": [], "confidence": 0.95},
+  {"name": "Electronics > Power Banks", "handle": "electronics-power-banks", "description": "Portable power banks and chargers for all devices", "tier": 2, "parentCategory": "Electronics", "productIds": ["id1", "id2"], "confidence": 0.9}
+]
 
-confidence is 0-1 indicating how well products fit the category.
 Only return the JSON array, nothing else.`;
 
   const userPrompt = `Categorize these products:
@@ -502,14 +507,22 @@ Return categories with product IDs grouped:`;
     // Enrich with product titles
     const productMap = new Map(products.map(p => [p.id, p.title]));
     
-    return categories.map((cat: any) => ({
-      name: cat.name || "Uncategorized",
-      productIds: Array.isArray(cat.productIds) ? cat.productIds : [],
-      productTitles: Array.isArray(cat.productIds) 
-        ? cat.productIds.map((id: string) => productMap.get(id) || "Unknown")
-        : [],
-      confidence: typeof cat.confidence === "number" ? cat.confidence : 0.8,
-    }));
+    return categories.map((cat: any) => {
+      const name = cat.name || "Uncategorized";
+      const defaultHandle = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      return {
+        name,
+        handle: cat.handle || defaultHandle,
+        description: cat.description || `Shop ${name} products`,
+        tier: typeof cat.tier === "number" ? cat.tier : 1,
+        parentCategory: cat.parentCategory || null,
+        productIds: Array.isArray(cat.productIds) ? cat.productIds : [],
+        productTitles: Array.isArray(cat.productIds) 
+          ? cat.productIds.map((id: string) => productMap.get(id) || "Unknown")
+          : [],
+        confidence: typeof cat.confidence === "number" ? cat.confidence : 0.8,
+      };
+    });
   } catch (e) {
     console.error("Failed to parse category response:", e);
     return [];
