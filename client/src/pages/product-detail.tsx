@@ -125,10 +125,10 @@ export default function ProductDetail() {
     mutationFn: async (changes: PendingChange[]) => {
       // Separate image filename changes (need different API)
       const imageFilenameChange = changes.find(c => c.field === "imageFilename");
-      const otherChanges = changes.filter(c => c.field !== "imageFilename");
+      let otherChanges = changes.filter(c => c.field !== "imageFilename");
 
-      // Apply image filename change first (if any)
-      if (imageFilenameChange) {
+      // Apply image filename change first (if any) - only if product has imageId
+      if (imageFilenameChange && product?.imageId) {
         const imageAltChange = changes.find(c => c.field === "imageAlt");
         await apiRequest("POST", `/api/products/${productId}/replace-image`, {
           filename: imageFilenameChange.after,
@@ -136,9 +136,11 @@ export default function ProductDetail() {
         });
         // If alt was applied with image, remove from other changes
         if (imageAltChange) {
-          const idx = otherChanges.findIndex(c => c.field === "imageAlt");
-          if (idx !== -1) otherChanges.splice(idx, 1);
+          otherChanges = otherChanges.filter(c => c.field !== "imageAlt");
         }
+      } else if (imageFilenameChange && !product?.imageId) {
+        // Skip image filename change if no imageId, just log a warning
+        console.warn("Cannot apply imageFilename change - product has no imageId");
       }
 
       // Apply other SEO changes
