@@ -526,7 +526,29 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shop access token missing. Please reconnect your store." });
       }
 
-      if (!product.imageUrl || !product.imageId) {
+      // If product doesn't have imageId, try to fetch it from Shopify
+      let imageId = product.imageId;
+      let imageUrl = product.imageUrl;
+      if (!imageId && product.imageUrl) {
+        const { fetchProductImageId } = await import("./shopify");
+        const imageData = await fetchProductImageId(
+          shop.shopDomain,
+          shop.accessToken,
+          product.shopifyProductId
+        );
+        if (imageData) {
+          imageId = imageData.imageId;
+          imageUrl = imageData.imageUrl;
+          // Update product with fetched imageId
+          await storage.updateProduct(req.params.id, { 
+            imageId: imageData.imageId,
+            imageUrl: imageData.imageUrl,
+            imageAlt: imageData.imageAlt 
+          });
+        }
+      }
+
+      if (!imageUrl || !imageId) {
         return res.status(400).json({ error: "Product has no image to replace" });
       }
 
@@ -540,8 +562,8 @@ export async function registerRoutes(
         shop.shopDomain,
         shop.accessToken,
         product.shopifyProductId,
-        product.imageId,
-        product.imageUrl,
+        imageId,
+        imageUrl,
         filename,
         alt || product.imageAlt || product.title
       );

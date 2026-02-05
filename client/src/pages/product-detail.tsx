@@ -127,8 +127,8 @@ export default function ProductDetail() {
       const imageFilenameChange = changes.find(c => c.field === "imageFilename");
       let otherChanges = changes.filter(c => c.field !== "imageFilename");
 
-      // Apply image filename change first (if any) - only if product has imageId
-      if (imageFilenameChange && product?.imageId) {
+      // Apply image filename change first (if any) - backend will fetch imageId from Shopify if missing
+      if (imageFilenameChange && product?.imageUrl) {
         const imageAltChange = changes.find(c => c.field === "imageAlt");
         await apiRequest("POST", `/api/products/${productId}/replace-image`, {
           filename: imageFilenameChange.after,
@@ -138,9 +138,9 @@ export default function ProductDetail() {
         if (imageAltChange) {
           otherChanges = otherChanges.filter(c => c.field !== "imageAlt");
         }
-      } else if (imageFilenameChange && !product?.imageId) {
-        // Skip image filename change if no imageId, just log a warning
-        console.warn("Cannot apply imageFilename change - product has no imageId");
+      } else if (imageFilenameChange && !product?.imageUrl) {
+        // Skip image filename change if no image at all
+        console.warn("Cannot apply imageFilename change - product has no image");
       }
 
       // Apply other SEO changes

@@ -262,6 +262,43 @@ export function generateSeoFilename(title: string): string {
     .substring(0, 100); // Limit length
 }
 
+// Fetch product's primary image ID from Shopify
+export async function fetchProductImageId(
+  shopDomain: string,
+  accessToken: string,
+  productId: string
+): Promise<{ imageId: string; imageUrl: string; imageAlt: string | null } | null> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+    const response = await client.get({
+      path: `products/${productId}`,
+      query: { fields: "images" },
+    });
+
+    const product = (response.body as any).product;
+    if (product?.images?.length > 0) {
+      const firstImage = product.images[0];
+      return {
+        imageId: firstImage.id.toString(),
+        imageUrl: firstImage.src,
+        imageAlt: firstImage.alt || null,
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching product image ID:", error);
+    return null;
+  }
+}
+
 // Replace product image with new filename and alt text
 export async function replaceProductImage(
   shopDomain: string,
