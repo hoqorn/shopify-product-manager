@@ -5,7 +5,7 @@ import crypto from "crypto";
 const shopify = shopifyApi({
   apiKey: process.env.SHOPIFY_API_KEY || "",
   apiSecretKey: process.env.SHOPIFY_API_SECRET || "",
-  scopes: ["read_products", "write_inventory", "read_inventory", "read_locations"],
+  scopes: ["read_products", "write_products", "write_inventory", "read_inventory", "read_locations"],
   hostName: process.env.REPLIT_DEV_DOMAIN?.replace("https://", "") || "localhost",
   apiVersion: ApiVersion.January25,
   isEmbeddedApp: false,
@@ -185,8 +185,45 @@ export async function updateShopifyInventory(
   }
 }
 
+export interface ShopifyProductUpdate {
+  title?: string;
+  body_html?: string;
+  handle?: string;
+}
+
+export async function updateShopifyProduct(
+  shopDomain: string,
+  accessToken: string,
+  productId: string,
+  updates: ShopifyProductUpdate
+): Promise<ShopifyProduct> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+
+    const response = await client.put({
+      path: `products/${productId}`,
+      data: {
+        product: updates,
+      },
+    });
+
+    return (response.body as any).product;
+  } catch (error) {
+    console.error("Error updating Shopify product:", error);
+    throw error;
+  }
+}
+
 export function getAuthUrl(shop: string, redirectUri: string, state: string): string {
-  const scopes = "read_products,write_inventory,read_inventory,read_locations";
+  const scopes = "read_products,write_products,write_inventory,read_inventory,read_locations";
   const apiKey = process.env.SHOPIFY_API_KEY;
   
   return `https://${shop}/admin/oauth/authorize?client_id=${apiKey}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`;

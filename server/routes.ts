@@ -10,6 +10,7 @@ import {
   validateOAuthState,
   verifyHmac,
   updateShopifyInventory,
+  updateShopifyProduct,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix } from "./ai-seo";
@@ -376,6 +377,24 @@ export async function registerRoutes(
         return res.status(400).json({ error: "No valid updates provided" });
       }
 
+      // Push updates to Shopify first
+      if (!shop.accessToken) {
+        return res.status(400).json({ error: "Shop access token missing. Please reconnect your store." });
+      }
+
+      const shopifyUpdates: { title?: string; body_html?: string; handle?: string } = {};
+      if (updates.title) shopifyUpdates.title = updates.title;
+      if (updates.description) shopifyUpdates.body_html = updates.description;
+      if (updates.handle) shopifyUpdates.handle = updates.handle;
+
+      await updateShopifyProduct(
+        shop.shopDomain,
+        shop.accessToken,
+        product.shopifyProductId,
+        shopifyUpdates
+      );
+
+      // Update local database
       const updatedProduct = await storage.updateProduct(req.params.id, updates);
 
       // Mark related issues as resolved
