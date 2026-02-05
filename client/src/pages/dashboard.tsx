@@ -24,7 +24,20 @@ export default function Dashboard() {
   });
 
   const handleConnect = (domain: string) => {
-    window.location.href = `/api/auth/shopify?shop=${domain}`;
+    const authUrl = `/api/auth/shopify?shop=${domain}`;
+    const popup = window.open(authUrl, "shopify_oauth", "width=600,height=700,scrollbars=yes");
+    
+    if (!popup || popup.closed) {
+      window.location.href = authUrl;
+      return;
+    }
+    
+    const checkPopup = setInterval(() => {
+      if (popup.closed) {
+        clearInterval(checkPopup);
+        window.location.reload();
+      }
+    }, 500);
   };
 
   const totalProducts = products.length;

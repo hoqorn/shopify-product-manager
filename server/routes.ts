@@ -104,7 +104,7 @@ export async function registerRoutes(
         await storage.updateShop(existingShop.id, {
           accessToken,
           isActive: true,
-          scopes: "read_products,write_inventory,read_inventory,read_locations",
+          scopes: "read_products,write_products,write_inventory,read_inventory,read_locations",
           locationId: primaryLocationId,
         });
       } else {
@@ -112,12 +112,29 @@ export async function registerRoutes(
           shopDomain: shop as string,
           accessToken,
           isActive: true,
-          scopes: "read_products,write_inventory,read_inventory,read_locations",
+          scopes: "read_products,write_products,write_inventory,read_inventory,read_locations",
           locationId: primaryLocationId,
         });
       }
 
-      res.redirect("/");
+      // Send HTML that closes the popup and refreshes the parent
+      res.send(`
+        <!DOCTYPE html>
+        <html>
+          <head><title>Connected</title></head>
+          <body>
+            <script>
+              if (window.opener) {
+                window.opener.location.reload();
+                window.close();
+              } else {
+                window.location.href = '/';
+              }
+            </script>
+            <p>Store connected successfully! This window will close automatically.</p>
+          </body>
+        </html>
+      `);
     } catch (error) {
       console.error("OAuth callback error:", error);
       res.status(500).send("Authentication failed");
