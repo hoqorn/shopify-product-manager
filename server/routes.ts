@@ -859,17 +859,32 @@ export async function registerRoutes(
 
   // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
+    // Disable any compression for SSE
+    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
+    res.setHeader("Content-Encoding", "identity"); // Disable compression
+    res.setHeader("Transfer-Encoding", "chunked");
+    
+    // Disable socket buffering for immediate delivery
+    if (res.socket) {
+      res.socket.setNoDelay(true);
+    }
+    
     res.flushHeaders();
 
     // Helper to send SSE event and flush immediately
     const sendEvent = (data: object) => {
-      res.write(`data: ${JSON.stringify(data)}\n\n`);
+      const eventData = `data: ${JSON.stringify(data)}\n\n`;
+      res.write(eventData);
+      // Force flush the response
       if (typeof (res as any).flush === 'function') {
         (res as any).flush();
+      }
+      // Also try the socket flush
+      if (res.socket && typeof res.socket.cork === 'function') {
+        res.socket.uncork();
       }
     };
 

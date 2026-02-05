@@ -68,7 +68,13 @@ export default function SeoAuditPage() {
     addLogEntry("Connecting to AI service...", "info");
 
     try {
-      const response = await fetch("/api/seo/bulk-fix", { method: "POST" });
+      const response = await fetch("/api/seo/bulk-fix", { 
+        method: "POST",
+        headers: {
+          "Accept": "text/event-stream",
+          "Cache-Control": "no-cache",
+        },
+      });
       
       if (!response.ok) {
         throw new Error(`Server error: ${response.status}`);
@@ -82,19 +88,26 @@ export default function SeoAuditPage() {
       const decoder = new TextDecoder();
       let buffer = "";
 
+      // Process stream in real-time
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
+        // Decode chunk and add to buffer
+        const chunk = decoder.decode(value, { stream: true });
+        buffer += chunk;
+        
+        // Process all complete lines immediately
+        let newlineIndex;
+        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
+          const line = buffer.slice(0, newlineIndex).trim();
+          buffer = buffer.slice(newlineIndex + 1);
+          
           if (!line.startsWith("data: ")) continue;
+          
           try {
             const event = JSON.parse(line.slice(6));
-            
+          
             if (event.type === "start") {
               setBulkFixProgress({ 
                 current: 0, 
