@@ -93,27 +93,43 @@ export async function generateKeywordOptimizedDescription(product: Product): Pro
     messages: [
       {
         role: "system",
-        content: `You are an SEO expert specializing in e-commerce. Optimize the product description for keyword density and SEO:
-- Identify 3-5 primary keywords from the product title and existing description
-- Naturally integrate keywords throughout the text (aim for 1-2% keyword density)
-- Maintain readability and natural flow
-- Include semantic variations and related terms
-- Keep the description compelling and informative
-- Optimal length: 150-300 words
-- Include benefits and features
-Only respond with the optimized description, nothing else.`,
+        content: `You are a professional e-commerce copywriter and SEO expert. Create a professionally formatted, keyword-optimized product description.
+
+FORMATTING REQUIREMENTS:
+- Use HTML formatting for structure
+- Start with a compelling headline using <h2> tag
+- Use <p> tags for paragraphs
+- Include a <h3>Key Features</h3> section with <ul><li> bullet points
+- Add a <h3>Why Choose This Product?</h3> section with benefits
+- End with a brief <h3>Specifications</h3> if applicable
+
+SEO REQUIREMENTS:
+- Identify 3-5 primary keywords from the product title
+- Achieve 1-2% keyword density naturally throughout
+- Use semantic variations (synonyms, related terms)
+- Include keywords in headings where natural
+- Write 200-350 words total
+
+WRITING STYLE:
+- Professional yet engaging tone
+- Focus on customer benefits
+- Clear, scannable content
+- Persuasive call-to-action phrases
+- No fluff or repetitive content
+
+Only respond with the HTML-formatted description, nothing else.`,
       },
       {
         role: "user",
         content: `Product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
-Current description: ${currentDesc.substring(0, 500)}
+Current description context: ${currentDesc.substring(0, 800)}
 
-Generate a keyword-optimized product description:`,
+Generate a professionally formatted, keyword-optimized product description:`,
       },
     ],
-    max_tokens: 600,
+    max_tokens: 1000,
     temperature: 0.7,
   });
 
