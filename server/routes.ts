@@ -18,6 +18,48 @@ import { runSeoAudit } from "./seo-audit";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
+// Progress tracking for bulk fix operations
+interface BulkFixProgress {
+  status: "idle" | "running" | "complete" | "error";
+  current: number;
+  total: number;
+  batch: number;
+  totalBatches: number;
+  aiProvider: string;
+  logs: Array<{ message: string; type: "info" | "success" | "error" | "batch"; timestamp: number }>;
+  appliedFixes: Array<{ product: string; fixes: { title: string; handle: string; imageAlt: string; imageFilename: string | null } }>;
+  error?: string;
+  startedAt?: number;
+}
+
+let bulkFixProgress: BulkFixProgress = {
+  status: "idle",
+  current: 0,
+  total: 0,
+  batch: 0,
+  totalBatches: 0,
+  aiProvider: "",
+  logs: [],
+  appliedFixes: [],
+};
+
+function resetProgress() {
+  bulkFixProgress = {
+    status: "idle",
+    current: 0,
+    total: 0,
+    batch: 0,
+    totalBatches: 0,
+    aiProvider: "",
+    logs: [],
+    appliedFixes: [],
+  };
+}
+
+function addProgressLog(message: string, type: "info" | "success" | "error" | "batch") {
+  bulkFixProgress.logs.push({ message, type, timestamp: Date.now() });
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -857,270 +899,215 @@ export async function registerRoutes(
     }
   });
 
+  // Get bulk fix progress (polling endpoint)
+  app.get("/api/seo/bulk-fix/progress", (req, res) => {
+    const lastLogIndex = parseInt(req.query.lastLogIndex as string) || 0;
+    const newLogs = bulkFixProgress.logs.slice(lastLogIndex);
+    res.json({
+      ...bulkFixProgress,
+      logs: newLogs,
+      lastLogIndex: bulkFixProgress.logs.length,
+    });
+  });
+
   // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
-    // Disable any compression for SSE
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
-    res.setHeader("Content-Encoding", "identity"); // Disable compression
-    res.setHeader("Transfer-Encoding", "chunked");
-    
-    // Disable socket buffering for immediate delivery
-    if (res.socket) {
-      res.socket.setNoDelay(true);
+    // Check if already running
+    if (bulkFixProgress.status === "running") {
+      return res.status(409).json({ error: "Bulk fix is already running", status: "running" });
     }
-    
-    res.flushHeaders();
 
-    // Helper to send SSE event and flush immediately
-    const sendEvent = (data: object) => {
-      const eventData = `data: ${JSON.stringify(data)}\n\n`;
-      res.write(eventData);
-      // Force flush the response
-      if (typeof (res as any).flush === 'function') {
-        (res as any).flush();
-      }
-      // Also try the socket flush
-      if (res.socket && typeof res.socket.cork === 'function') {
-        res.socket.uncork();
-      }
-    };
+    // Reset and start progress tracking
+    resetProgress();
+    bulkFixProgress.status = "running";
+    bulkFixProgress.startedAt = Date.now();
+    addProgressLog("Starting AI Bulk Fix...", "info");
 
-    try {
-      const shop = await storage.getActiveShop();
-      if (!shop || !shop.accessToken) {
-        sendEvent({ type: "error", error: "No shop connected or access token missing" });
-        res.end();
-        return;
-      }
+    // Return immediately, process in background
+    res.json({ success: true, message: "Bulk fix started. Poll /api/seo/bulk-fix/progress for updates." });
 
-      // Load and set AI provider settings
-      const settings = await storage.getSettings(shop.id);
-      const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
-      setAiSettings(aiSettings);
-      
-      // Check for appropriate API key based on provider
-      const provider = aiSettings.provider || "default";
-      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-        sendEvent({ type: "error", error: "Gemini API is not configured. Please set up AI Integrations." });
-        res.end();
-        return;
-      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
-        sendEvent({ type: "error", error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." });
-        res.end();
-        return;
-      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        sendEvent({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." });
-        res.end();
-        return;
-      }
+    // Run bulk fix in background
+    (async () => {
+      try {
+        const shop = await storage.getActiveShop();
+        if (!shop || !shop.accessToken) {
+          bulkFixProgress.status = "error";
+          bulkFixProgress.error = "No shop connected or access token missing";
+          addProgressLog("Error: No shop connected", "error");
+          return;
+        }
 
-      const issues = await storage.getSeoIssues(shop.id);
-      const unresolvedIssues = issues.filter((i) => !i.isResolved);
+        // Load and set AI provider settings
+        const settings = await storage.getSettings(shop.id);
+        const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
+        setAiSettings(aiSettings);
+        
+        // Check for appropriate API key based on provider
+        const provider = aiSettings.provider || "default";
+        if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+          bulkFixProgress.status = "error";
+          bulkFixProgress.error = "Gemini API is not configured";
+          addProgressLog("Error: Gemini API is not configured", "error");
+          return;
+        } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+          bulkFixProgress.status = "error";
+          bulkFixProgress.error = "OpenRouter API is not configured for Grok";
+          addProgressLog("Error: OpenRouter API is not configured for Grok", "error");
+          return;
+        } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+          bulkFixProgress.status = "error";
+          bulkFixProgress.error = "OpenAI API is not configured";
+          addProgressLog("Error: OpenAI API is not configured", "error");
+          return;
+        }
 
-      // Get unique products with issues
-      const productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
-      
-      if (productIdsWithIssues.length === 0) {
-        sendEvent({ type: "complete", applied: 0, total: 0 });
-        res.end();
-        return;
-      }
+        const issues = await storage.getSeoIssues(shop.id);
+        const unresolvedIssues = issues.filter((i) => !i.isResolved);
+        const productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
+        
+        if (productIdsWithIssues.length === 0) {
+          bulkFixProgress.status = "complete";
+          addProgressLog("No products need fixing. Run an audit first.", "info");
+          return;
+        }
 
-      const products = await storage.getProducts(shop.id);
-      const productMap = new Map(products.map((p) => [p.id, p]));
+        const products = await storage.getProducts(shop.id);
+        const productMap = new Map(products.map((p) => [p.id, p]));
 
-      const BATCH_SIZE = 50;
-      const totalProducts = productIdsWithIssues.length;
-      const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
-      const aiProviderName = getAiProviderName();
+        const BATCH_SIZE = 50;
+        const totalProducts = productIdsWithIssues.length;
+        const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+        const aiProviderName = getAiProviderName();
 
-      // Send start event with batch info
-      sendEvent({ 
-        type: "start", 
-        total: totalProducts,
-        batchSize: BATCH_SIZE,
-        totalBatches,
-        aiProvider: aiProviderName
-      });
+        bulkFixProgress.total = totalProducts;
+        bulkFixProgress.totalBatches = totalBatches;
+        bulkFixProgress.aiProvider = aiProviderName;
+        addProgressLog(`Starting AI Bulk Fix using ${aiProviderName} for ${totalProducts} products (${totalBatches} batches)`, "info");
 
-      let appliedCount = 0;
-      let errorCount = 0;
+        let appliedCount = 0;
+        let errorCount = 0;
 
-      for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
-        const batchStart = batchIndex * BATCH_SIZE;
-        const batchEnd = Math.min(batchStart + BATCH_SIZE, totalProducts);
-        const batchProducts = productIdsWithIssues.slice(batchStart, batchEnd);
+        for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+          const batchStart = batchIndex * BATCH_SIZE;
+          const batchEnd = Math.min(batchStart + BATCH_SIZE, totalProducts);
+          const batchProducts = productIdsWithIssues.slice(batchStart, batchEnd);
 
-        // Send batch start event
-        sendEvent({ 
-          type: "batch_start", 
-          batch: batchIndex + 1, 
-          totalBatches,
-          batchStart: batchStart + 1,
-          batchEnd,
-          batchSize: batchProducts.length
-        });
+          bulkFixProgress.batch = batchIndex + 1;
+          addProgressLog(`━━━ Batch ${batchIndex + 1}/${totalBatches} (products ${batchStart + 1}-${batchEnd}) ━━━`, "batch");
 
-        for (let i = 0; i < batchProducts.length; i++) {
-          const globalIndex = batchStart + i;
-          const productId = batchProducts[i];
-          const product = productMap.get(productId);
-          if (!product) continue;
+          for (let i = 0; i < batchProducts.length; i++) {
+            const globalIndex = batchStart + i;
+            const productId = batchProducts[i];
+            const product = productMap.get(productId);
+            if (!product) continue;
 
-          try {
-            // Log: generating fixes
-            sendEvent({ 
-              type: "log", 
-              action: "generating",
-              current: globalIndex + 1, 
-              total: totalProducts, 
-              product: product.title,
-              message: `Generating AI fixes for "${product.title}"...`
-            });
+            bulkFixProgress.current = globalIndex + 1;
 
-            const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
-              generateFieldFix(product, "title"),
-              generateFieldFix(product, "description", true),
-              generateFieldFix(product, "handle"),
-              generateFieldFix(product, "imageAlt"),
-              generateFieldFix(product, "imageFilename"),
-            ]);
+            try {
+              addProgressLog(`Generating AI fixes for "${product.title}"...`, "info");
 
-            // Log: applying image
-            let imageApplied = false;
-            if (product.imageUrl) {
-              sendEvent({ 
-                type: "log", 
-                action: "image",
-                current: globalIndex + 1, 
-                total: totalProducts, 
-                product: product.title,
-                message: `Updating image for "${product.title}"...`
+              const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
+                generateFieldFix(product, "title"),
+                generateFieldFix(product, "description", true),
+                generateFieldFix(product, "handle"),
+                generateFieldFix(product, "imageAlt"),
+                generateFieldFix(product, "imageFilename"),
+              ]);
+
+              let imageApplied = false;
+              if (product.imageUrl) {
+                addProgressLog(`Updating image for "${product.title}"...`, "info");
+
+                let imageId = product.imageId;
+                if (!imageId) {
+                  const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
+                  if (imageData) {
+                    imageId = imageData.imageId;
+                    await storage.updateProduct(productId, { imageId: imageData.imageId });
+                  }
+                }
+                if (imageId) {
+                  const newImage = await replaceProductImage(
+                    shop.shopDomain,
+                    shop.accessToken,
+                    product.shopifyProductId,
+                    imageId,
+                    product.imageUrl,
+                    imageFilename,
+                    imageAlt
+                  );
+                  if (newImage) {
+                    await storage.updateProduct(productId, {
+                      imageUrl: newImage.src,
+                      imageAlt: newImage.alt || imageAlt,
+                      imageId: newImage.id.toString(),
+                    });
+                    imageApplied = true;
+                  }
+                }
+              }
+
+              addProgressLog(`Saving SEO changes to Shopify for "${product.title}"...`, "info");
+
+              const seoUpdates: Record<string, any> = { 
+                title, 
+                body_html: description, 
+                handle 
+              };
+
+              await updateShopifyProduct(
+                shop.shopDomain,
+                shop.accessToken,
+                product.shopifyProductId,
+                seoUpdates
+              );
+
+              await storage.updateProduct(productId, {
+                title,
+                description,
+                handle,
+                imageAlt: imageApplied ? undefined : imageAlt,
               });
 
-              let imageId = product.imageId;
-              if (!imageId) {
-                const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
-                if (imageData) {
-                  imageId = imageData.imageId;
-                  await storage.updateProduct(productId, { imageId: imageData.imageId });
-                }
+              const productIssues = unresolvedIssues.filter(i => i.productId === productId);
+              for (const issue of productIssues) {
+                await storage.resolveSeoIssue(issue.id);
               }
-              if (imageId) {
-                const newImage = await replaceProductImage(
-                  shop.shopDomain,
-                  shop.accessToken,
-                  product.shopifyProductId,
-                  imageId,
-                  product.imageUrl,
-                  imageFilename,
-                  imageAlt
-                );
-                if (newImage) {
-                  await storage.updateProduct(productId, {
-                    imageUrl: newImage.src,
-                    imageAlt: newImage.alt || imageAlt,
-                    imageId: newImage.id.toString(),
-                  });
-                  imageApplied = true;
-                }
-              }
+
+              appliedCount++;
+              bulkFixProgress.appliedFixes.push({
+                product: product.title,
+                fixes: { title, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null },
+              });
+              addProgressLog(`✓ Fixed "${product.title}"`, "success");
+
+            } catch (err) {
+              console.error(`Error fixing product ${productId}:`, err);
+              errorCount++;
+              addProgressLog(`✗ Error fixing "${product.title}"`, "error");
             }
 
-            // Log: applying SEO
-            sendEvent({ 
-              type: "log", 
-              action: "seo",
-              current: globalIndex + 1, 
-              total: totalProducts, 
-              product: product.title,
-              message: `Saving SEO changes to Shopify for "${product.title}"...`
-            });
-
-            const seoUpdates: Record<string, any> = { 
-              title, 
-              body_html: description, 
-              handle 
-            };
-
-            await updateShopifyProduct(
-              shop.shopDomain,
-              shop.accessToken,
-              product.shopifyProductId,
-              seoUpdates
-            );
-
-            await storage.updateProduct(productId, {
-              title,
-              description,
-              handle,
-              imageAlt: imageApplied ? undefined : imageAlt,
-            });
-
-            const productIssues = unresolvedIssues.filter(i => i.productId === productId);
-            for (const issue of productIssues) {
-              await storage.resolveSeoIssue(issue.id);
-            }
-
-            appliedCount++;
-            sendEvent({ 
-              type: "applied", 
-              current: globalIndex + 1, 
-              total: totalProducts, 
-              product: product.title,
-              fixes: { title, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null },
-              message: `✓ Fixed "${product.title}"`
-            });
-
-          } catch (err) {
-            console.error(`Error fixing product ${productId}:`, err);
-            errorCount++;
-            sendEvent({ 
-              type: "error_product", 
-              current: globalIndex + 1, 
-              total: totalProducts, 
-              product: product.title,
-              error: "Failed to apply fixes",
-              message: `✗ Error fixing "${product.title}"`
-            });
+            // 1 minute delay between products to avoid API rate limits
+            await new Promise(resolve => setTimeout(resolve, 60000));
           }
 
-          // 1 minute delay between products to avoid API rate limits
-          await new Promise(resolve => setTimeout(resolve, 60000));
+          addProgressLog(`Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`, "batch");
+
+          if (batchIndex < totalBatches - 1) {
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
         }
 
-        // Send batch complete event
-        sendEvent({ 
-          type: "batch_complete", 
-          batch: batchIndex + 1, 
-          totalBatches,
-          appliedInBatch: batchProducts.length,
-          totalApplied: appliedCount,
-          message: `Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`
-        });
+        bulkFixProgress.status = "complete";
+        addProgressLog(`Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "success");
 
-        // Brief pause between batches
-        if (batchIndex < totalBatches - 1) {
-          await new Promise(resolve => setTimeout(resolve, 500));
-        }
+      } catch (error) {
+        console.error("Error in bulk fix:", error);
+        bulkFixProgress.status = "error";
+        bulkFixProgress.error = "Failed to complete bulk fix";
+        addProgressLog("Error: Failed to complete bulk fix", "error");
       }
-
-      sendEvent({ 
-        type: "complete", 
-        applied: appliedCount, 
-        total: totalProducts,
-        errors: errorCount,
-        message: `Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`
-      });
-      res.end();
-    } catch (error) {
-      console.error("Error in bulk fix:", error);
-      sendEvent({ type: "error", error: "Failed to complete bulk fix. Please try again." });
-      res.end();
-    }
+    })();
   });
 
   // Settings API endpoints

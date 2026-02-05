@@ -57,141 +57,122 @@ export default function SeoAuditPage() {
     setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
   }, []);
 
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const lastLogIndexRef = useRef(0);
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+      }
+    };
+  }, []);
+
+  const pollProgress = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/seo/bulk-fix/progress?lastLogIndex=${lastLogIndexRef.current}`);
+      if (!response.ok) return;
+      
+      const data = await response.json();
+      
+      // Update progress state
+      setBulkFixProgress({
+        current: data.current,
+        total: data.total,
+        status: data.status === "running" ? "Processing..." : data.status,
+        batch: data.batch,
+        totalBatches: data.totalBatches,
+      });
+
+      // Add new log entries
+      if (data.logs && data.logs.length > 0) {
+        for (const log of data.logs) {
+          addLogEntry(log.message, log.type);
+        }
+        lastLogIndexRef.current = data.lastLogIndex;
+      }
+
+      // Update applied fixes
+      if (data.appliedFixes && data.appliedFixes.length > 0) {
+        setAppliedFixes(data.appliedFixes);
+      }
+
+      // Check if complete or error
+      if (data.status === "complete") {
+        if (pollingRef.current) {
+          clearInterval(pollingRef.current);
+          pollingRef.current = null;
+        }
+        setBulkFixing(false);
+        queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+        toast({
+          title: "Bulk Fix Complete",
+          description: data.appliedFixes?.length > 0
+            ? `Successfully applied AI fixes to ${data.appliedFixes.length} products!`
+            : "No products were fixed.",
+        });
+      } else if (data.status === "error") {
+        if (pollingRef.current) {
+          clearInterval(pollingRef.current);
+          pollingRef.current = null;
+        }
+        setBulkFixing(false);
+        toast({
+          title: "Bulk Fix Error",
+          description: data.error || "An error occurred.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("Error polling progress:", error);
+    }
+  }, [toast, addLogEntry]);
+
   const runBulkFix = useCallback(async () => {
     setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0, status: "Connecting...", batch: 0, totalBatches: 0 });
+    setBulkFixProgress({ current: 0, total: 0, status: "Starting...", batch: 0, totalBatches: 0 });
     setAppliedFixes([]);
     setProgressLog([]);
     setShowFixes(true);
+    lastLogIndexRef.current = 0;
     
-    // Add initial log entry immediately
-    addLogEntry("Connecting to AI service...", "info");
+    addLogEntry("Starting AI Bulk Fix...", "info");
 
     try {
-      const response = await fetch("/api/seo/bulk-fix", { 
-        method: "POST",
-        headers: {
-          "Accept": "text/event-stream",
-          "Cache-Control": "no-cache",
-        },
-      });
+      const response = await fetch("/api/seo/bulk-fix", { method: "POST" });
+      const data = await response.json();
       
       if (!response.ok) {
-        throw new Error(`Server error: ${response.status}`);
-      }
-      
-      addLogEntry("Connected! Waiting for first product...", "info");
-      
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("No response body");
-
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      // Process stream in real-time
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        // Decode chunk and add to buffer
-        const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
-        
-        // Process all complete lines immediately
-        let newlineIndex;
-        while ((newlineIndex = buffer.indexOf("\n")) !== -1) {
-          const line = buffer.slice(0, newlineIndex).trim();
-          buffer = buffer.slice(newlineIndex + 1);
-          
-          if (!line.startsWith("data: ")) continue;
-          
-          try {
-            const event = JSON.parse(line.slice(6));
-          
-            if (event.type === "start") {
-              setBulkFixProgress({ 
-                current: 0, 
-                total: event.total, 
-                status: "Starting...",
-                batch: 0,
-                totalBatches: event.totalBatches || 1
-              });
-              const providerInfo = event.aiProvider ? ` using ${event.aiProvider}` : "";
-              addLogEntry(`Starting AI Bulk Fix${providerInfo} for ${event.total} products (${event.totalBatches} batches of ${event.batchSize})`, "info");
-              if (event.total === 0) {
-                toast({
-                  title: "No Products to Fix",
-                  description: "All products have been optimized. Run an audit first.",
-                });
-              }
-            } else if (event.type === "batch_start") {
-              setBulkFixProgress((prev) => ({ 
-                ...prev, 
-                batch: event.batch,
-                totalBatches: event.totalBatches,
-                status: `Batch ${event.batch}/${event.totalBatches}` 
-              }));
-              addLogEntry(`━━━ Batch ${event.batch}/${event.totalBatches} (products ${event.batchStart}-${event.batchEnd}) ━━━`, "batch");
-            } else if (event.type === "log") {
-              setBulkFixProgress((prev) => ({ 
-                ...prev, 
-                current: event.current, 
-                status: event.message 
-              }));
-              addLogEntry(event.message, "info");
-            } else if (event.type === "applied") {
-              setBulkFixProgress((prev) => ({ 
-                ...prev, 
-                current: event.current, 
-                status: event.message 
-              }));
-              setAppliedFixes((prev) => [...prev, { product: event.product, fixes: event.fixes }]);
-              addLogEntry(event.message, "success");
-            } else if (event.type === "error_product") {
-              setBulkFixProgress((prev) => ({ 
-                ...prev, 
-                current: event.current, 
-                status: event.message 
-              }));
-              addLogEntry(event.message, "error");
-            } else if (event.type === "batch_complete") {
-              addLogEntry(event.message, "batch");
-            } else if (event.type === "complete") {
-              queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
-              queryClient.invalidateQueries({ queryKey: ["/api/products"] });
-              addLogEntry(event.message, "success");
-              toast({
-                title: "Bulk Fix Complete",
-                description: event.applied > 0
-                  ? `Successfully applied AI fixes to ${event.applied} products in Shopify!`
-                  : "No products were fixed.",
-              });
-            } else if (event.type === "error") {
-              addLogEntry(`Error: ${event.error}`, "error");
-              toast({
-                title: "Bulk Fix Error",
-                description: event.error || "An error occurred.",
-                variant: "destructive",
-              });
-            }
-          } catch (e) {
-            if (!(e instanceof SyntaxError)) {
-              console.error("Bulk fix parse error:", e);
-            }
-          }
+        if (response.status === 409) {
+          addLogEntry("Bulk fix is already running. Connecting to progress...", "info");
+        } else {
+          throw new Error(data.error || "Failed to start bulk fix");
         }
+      } else {
+        addLogEntry("Connected! Waiting for first product...", "info");
       }
+      
+      // Start polling for progress every 500ms
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+      }
+      pollingRef.current = setInterval(pollProgress, 500);
+      
+      // Also poll immediately
+      pollProgress();
+      
     } catch (error) {
-      addLogEntry("Failed to connect to AI service", "error");
+      addLogEntry("Failed to start AI bulk fix", "error");
       toast({
         title: "Bulk Fix Failed",
-        description: "Failed to connect to AI service. Please try again.",
+        description: error instanceof Error ? error.message : "Failed to start. Please try again.",
         variant: "destructive",
       });
-    } finally {
       setBulkFixing(false);
     }
-  }, [toast, addLogEntry]);
+  }, [toast, addLogEntry, pollProgress]);
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({
     queryKey: ["/api/shop"],
