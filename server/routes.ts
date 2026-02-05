@@ -290,33 +290,47 @@ export async function registerRoutes(
         return;
       }
 
-      const issues = await storage.getSeoIssuesByProduct(req.params.id);
-      const unresolvedIssues = issues.filter((i) => !i.isResolved);
-
-      const fixableTypes = [
-        "title_missing", "title_too_short", "title_too_long", "duplicate_title",
-        "description_missing", "description_too_short",
-        "handle_missing", "handle_not_seo_friendly", "handle_too_long", "handle_numeric_only", "duplicate_handle",
+      // Auto-fix ALL fields (title, description, handle, imageAlt, imageFilename)
+      const allFields: Array<"title" | "description" | "handle" | "imageAlt" | "imageFilename"> = [
+        "title", "description", "handle", "imageAlt"
       ];
-      const fixableIssues = unresolvedIssues.filter((i) => fixableTypes.includes(i.issueType));
-
-      res.write(`data: ${JSON.stringify({ type: "start", total: fixableIssues.length })}\n\n`);
-
-      if (fixableIssues.length === 0) {
-        res.write(`data: ${JSON.stringify({ type: "complete", fixes: [] })}\n\n`);
-        res.end();
-        return;
+      // Only add imageFilename if product has an image
+      if (product.imageUrl) {
+        allFields.push("imageFilename");
       }
 
-      const fixes: SeoFix[] = [];
-      const productMap = new Map([[product.id, product]]);
+      res.write(`data: ${JSON.stringify({ type: "start", total: allFields.length })}\n\n`);
 
-      for (let i = 0; i < fixableIssues.length; i++) {
-        const issue = fixableIssues[i];
-        const fix = await generateFixForIssue(issue, product);
-        if (fix) {
+      const fixes: SeoFix[] = [];
+
+      for (let i = 0; i < allFields.length; i++) {
+        const field = allFields[i];
+        try {
+          const suggestion = await generateFieldFix(product, field, field === "description");
+          
+          let currentValue = "";
+          if (field === "title") currentValue = product.title || "";
+          else if (field === "description") currentValue = product.description || "";
+          else if (field === "handle") currentValue = product.handle || "";
+          else if (field === "imageAlt") currentValue = product.imageAlt || "";
+          else if (field === "imageFilename") {
+            const url = product.imageUrl || "";
+            const match = url.match(/\/([^\/\?]+)(\?|$)/);
+            currentValue = match ? match[1] : "unknown";
+          }
+
+          const fix: SeoFix = {
+            issueId: `auto-${field}`,
+            issueType: `${field}_optimization`,
+            productId: product.id,
+            productTitle: product.title,
+            suggestion,
+            field,
+          };
           fixes.push(fix);
-          res.write(`data: ${JSON.stringify({ type: "fix", fix, current: i + 1, total: fixableIssues.length })}\n\n`);
+          res.write(`data: ${JSON.stringify({ type: "fix", fix, current: i + 1, total: allFields.length })}\n\n`);
+        } catch (error) {
+          console.error(`Error generating fix for ${field}:`, error);
         }
         await new Promise((resolve) => setTimeout(resolve, 200));
       }
