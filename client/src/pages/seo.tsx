@@ -59,13 +59,23 @@ export default function SeoAuditPage() {
 
   const runBulkFix = useCallback(async () => {
     setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0, status: "", batch: 0, totalBatches: 0 });
+    setBulkFixProgress({ current: 0, total: 0, status: "Connecting...", batch: 0, totalBatches: 0 });
     setAppliedFixes([]);
     setProgressLog([]);
     setShowFixes(true);
+    
+    // Add initial log entry immediately
+    addLogEntry("Connecting to AI service...", "info");
 
     try {
       const response = await fetch("/api/seo/bulk-fix", { method: "POST" });
+      
+      if (!response.ok) {
+        throw new Error(`Server error: ${response.status}`);
+      }
+      
+      addLogEntry("Connected! Waiting for first product...", "info");
+      
       const reader = response.body?.getReader();
       if (!reader) throw new Error("No response body");
 
