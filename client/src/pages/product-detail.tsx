@@ -553,6 +553,37 @@ export default function ProductDetail() {
                 </div>
 
                 <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted-foreground">Description</label>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => fixFieldMutation.mutate({ field: "description", optimizeKeywords: true })}
+                      disabled={fixFieldMutation.isPending}
+                      data-testid="button-fix-description"
+                    >
+                      {fixingField === "description" ? (
+                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                      ) : (
+                        <Wand2 className="w-3 h-3 mr-1" />
+                      )}
+                      Fix
+                    </Button>
+                  </div>
+                  <div className="text-sm bg-muted p-3 rounded max-h-20 overflow-y-auto" data-testid="text-seo-description">
+                    {product.description ? (
+                      <>
+                        {getDescriptionText(product.description).substring(0, 200)}
+                        {getDescriptionText(product.description).length > 200 && "..."}
+                        <span className="text-xs text-muted-foreground ml-2">
+                          ({product.description.length} chars)
+                        </span>
+                      </>
+                    ) : "No description"}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">SKU</label>
                   <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-sku">
                     {product.sku || "Not set"}
@@ -589,25 +620,9 @@ export default function ProductDetail() {
 
           <Card data-testid="card-description">
             <CardHeader>
-              <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-5 h-5" />
-                  Description
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fixFieldMutation.mutate({ field: "description", optimizeKeywords: true })}
-                  disabled={fixFieldMutation.isPending}
-                  data-testid="button-fix-description"
-                >
-                  {fixingField === "description" ? (
-                    <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                  ) : (
-                    <Wand2 className="w-3 h-3 mr-1" />
-                  )}
-                  Optimize Keywords
-                </Button>
+              <CardTitle className="flex items-center gap-2">
+                <FileText className="w-5 h-5" />
+                Description
               </CardTitle>
               <CardDescription>
                 Product description with keyword density optimization
