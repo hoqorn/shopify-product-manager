@@ -15,9 +15,9 @@ import {
   fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
-import { fetchShopifyCollections, createShopifyCollection } from "./shopify";
+import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 
 // Progress tracking for bulk fix operations
 interface BulkFixProgress {
@@ -1223,6 +1223,137 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error creating category:", error);
       res.status(500).json({ error: "Failed to create category" });
+    }
+  });
+
+  // Get collections with full details for SEO descriptions
+  app.get("/api/collections/details", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+      const collections = await fetchShopifyCollectionsWithDetails(shop.shopDomain, shop.accessToken);
+      res.json(collections);
+    } catch (error) {
+      console.error("Error fetching collection details:", error);
+      res.status(500).json({ error: "Failed to fetch collection details" });
+    }
+  });
+
+  // Generate SEO descriptions for collections
+  app.post("/api/collections/generate-descriptions", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+
+      // Load AI settings
+      const settings = await storage.getSettings(shop.id);
+      const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      // Check AI provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        return res.status(400).json({ error: "Gemini API is not configured" });
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        return res.status(400).json({ error: "OpenRouter API is not configured for Grok" });
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.status(400).json({ error: "OpenAI API is not configured" });
+      }
+
+      const { collectionIds } = req.body;
+      const collections = await fetchShopifyCollectionsWithDetails(shop.shopDomain, shop.accessToken);
+      
+      // Filter to requested collections if specified
+      const targetCollections = collectionIds && collectionIds.length > 0
+        ? collections.filter(c => collectionIds.includes(c.id))
+        : collections;
+
+      if (targetCollections.length === 0) {
+        return res.json({ descriptions: [], message: "No collections to process" });
+      }
+
+      const descriptions = await generateCollectionDescriptions(targetCollections);
+      res.json({ 
+        descriptions, 
+        aiProvider: getAiProviderName(),
+        count: descriptions.length 
+      });
+    } catch (error) {
+      console.error("Error generating collection descriptions:", error);
+      res.status(500).json({ error: "Failed to generate descriptions" });
+    }
+  });
+
+  // Update collection description in Shopify
+  app.post("/api/collections/update-description", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+
+      const { collectionId, bodyHtml, collectionType } = req.body;
+      if (!collectionId || !bodyHtml || !collectionType) {
+        return res.status(400).json({ error: "Collection ID, body HTML, and collection type are required" });
+      }
+
+      await updateShopifyCollectionDescription(
+        shop.shopDomain,
+        shop.accessToken,
+        collectionId,
+        bodyHtml,
+        collectionType
+      );
+
+      res.json({ success: true, collectionId });
+    } catch (error) {
+      console.error("Error updating collection description:", error);
+      res.status(500).json({ error: "Failed to update collection description" });
+    }
+  });
+
+  // Bulk update all collection descriptions
+  app.post("/api/collections/bulk-update-descriptions", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+
+      const { descriptions } = req.body;
+      if (!Array.isArray(descriptions) || descriptions.length === 0) {
+        return res.status(400).json({ error: "Descriptions array is required" });
+      }
+
+      let updated = 0;
+      let failed = 0;
+
+      for (const desc of descriptions) {
+        try {
+          await updateShopifyCollectionDescription(
+            shop.shopDomain,
+            shop.accessToken,
+            desc.id,
+            desc.generatedDescription,
+            desc.collectionType
+          );
+          updated++;
+          // Small delay to avoid rate limits
+          await new Promise(resolve => setTimeout(resolve, 500));
+        } catch (err) {
+          console.error(`Failed to update collection ${desc.id}:`, err);
+          failed++;
+        }
+      }
+
+      res.json({ updated, failed, total: descriptions.length });
+    } catch (error) {
+      console.error("Error bulk updating descriptions:", error);
+      res.status(500).json({ error: "Failed to bulk update descriptions" });
     }
   });
 

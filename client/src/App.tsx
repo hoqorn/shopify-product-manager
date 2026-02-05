@@ -34,6 +34,7 @@ import ChangeLogsSettings from "@/pages/settings/change-logs";
 import IntegrationsSettings from "@/pages/settings/integrations";
 import ApiIntegrations from "@/pages/api-integrations";
 import Categories from "@/pages/categories";
+import CategorySeo from "@/pages/category-seo";
 
 function Router() {
   return (
@@ -42,6 +43,7 @@ function Router() {
       <Route path="/products" component={Products} />
       <Route path="/products/:id" component={ProductDetail} />
       <Route path="/categories" component={Categories} />
+      <Route path="/categories/seo" component={CategorySeo} />
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />

@@ -528,3 +528,84 @@ Return categories with product IDs grouped:`;
     return [];
   }
 }
+
+// Generate humanized, unique SEO descriptions for collections in bulk
+export interface CollectionDescription {
+  id: string;
+  title: string;
+  handle: string;
+  currentDescription: string;
+  generatedDescription: string;
+  collectionType: 'custom' | 'smart';
+}
+
+export async function generateCollectionDescriptions(
+  collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }>
+): Promise<CollectionDescription[]> {
+  const client = getAiClient(currentAiSettings);
+  
+  const collectionList = collections.map(c => ({
+    id: c.id,
+    title: c.title,
+    handle: c.handle,
+    currentDescription: c.bodyHtml,
+    productsCount: c.productsCount,
+    collectionType: c.collectionType,
+  }));
+
+  const systemPrompt = `You are an expert SEO copywriter. Generate humanized, unique, and engaging collection descriptions for an e-commerce store.
+
+RULES:
+- Write in a warm, conversational tone that feels human and authentic
+- Each description must be unique - no repetitive patterns or templates
+- Include relevant keywords naturally without keyword stuffing
+- Descriptions should be 100-200 words (HTML formatted)
+- Use proper HTML: <p>, <strong>, <em>, <ul>, <li> tags
+- Highlight benefits, quality, and what makes the collection special
+- Include a subtle call-to-action
+- If the collection already has a description, improve it while keeping the core message
+
+Return as JSON array:
+[{"id": "123", "generatedDescription": "<p>Your amazing description here...</p>"}]
+
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Generate unique, humanized SEO descriptions for these collections:
+${JSON.stringify(collectionList, null, 2)}
+
+Return descriptions with collection IDs:`;
+
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 4000);
+  
+  try {
+    let jsonContent = content;
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    if (jsonMatch) {
+      jsonContent = jsonMatch[1];
+    }
+    
+    const generated = JSON.parse(jsonContent || "[]");
+    if (!Array.isArray(generated)) return [];
+    
+    const generatedMap = new Map(generated.map((g: any) => [g.id, g.generatedDescription || ""]));
+    
+    return collections.map(c => ({
+      id: c.id,
+      title: c.title,
+      handle: c.handle,
+      currentDescription: c.bodyHtml,
+      generatedDescription: generatedMap.get(c.id) || `<p>Discover our ${c.title} collection.</p>`,
+      collectionType: c.collectionType,
+    }));
+  } catch (e) {
+    console.error("Failed to parse collection descriptions:", e);
+    return collections.map(c => ({
+      id: c.id,
+      title: c.title,
+      handle: c.handle,
+      currentDescription: c.bodyHtml,
+      generatedDescription: `<p>Explore our curated ${c.title} collection featuring ${c.productsCount} quality products.</p>`,
+      collectionType: c.collectionType,
+    }));
+  }
+}

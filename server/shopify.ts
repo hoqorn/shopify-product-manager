@@ -473,3 +473,115 @@ export async function replaceProductImage(
     throw error;
   }
 }
+
+// Fetch collections with full details including descriptions (with pagination)
+export async function fetchShopifyCollectionsWithDetails(
+  shopDomain: string,
+  accessToken: string
+): Promise<Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }>> {
+  const session = new Session({
+    id: shopDomain,
+    shop: shopDomain,
+    state: "",
+    isOnline: false,
+    accessToken,
+  });
+
+  const client = new shopify.clients.Rest({ session });
+  const collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }> = [];
+
+  // Fetch custom collections with pagination
+  let customPageInfo: string | undefined;
+  do {
+    const query: Record<string, string> = { limit: "250" };
+    if (customPageInfo) {
+      query.page_info = customPageInfo;
+    }
+    
+    const customResponse = await client.get({
+      path: "custom_collections",
+      query,
+    });
+    
+    const customCollections = (customResponse.body as any).custom_collections || [];
+    for (const col of customCollections) {
+      collections.push({
+        id: col.id.toString(),
+        title: col.title,
+        handle: col.handle,
+        bodyHtml: col.body_html || "",
+        productsCount: col.products_count || 0,
+        collectionType: 'custom',
+      });
+    }
+    
+    // Get next page info from Link header
+    const pageInfo = customResponse.pageInfo;
+    customPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
+  } while (customPageInfo);
+
+  // Fetch smart collections with pagination
+  let smartPageInfo: string | undefined;
+  do {
+    const query: Record<string, string> = { limit: "250" };
+    if (smartPageInfo) {
+      query.page_info = smartPageInfo;
+    }
+    
+    const smartResponse = await client.get({
+      path: "smart_collections",
+      query,
+    });
+    
+    const smartCollections = (smartResponse.body as any).smart_collections || [];
+    for (const col of smartCollections) {
+      collections.push({
+        id: col.id.toString(),
+        title: col.title,
+        handle: col.handle,
+        bodyHtml: col.body_html || "",
+        productsCount: col.products_count || 0,
+        collectionType: 'smart',
+      });
+    }
+    
+    // Get next page info from Link header
+    const pageInfo = smartResponse.pageInfo;
+    smartPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
+  } while (smartPageInfo);
+
+  return collections;
+}
+
+// Update a collection's description in Shopify
+export async function updateShopifyCollectionDescription(
+  shopDomain: string,
+  accessToken: string,
+  collectionId: string,
+  bodyHtml: string,
+  collectionType: 'custom' | 'smart'
+): Promise<boolean> {
+  const session = new Session({
+    id: shopDomain,
+    shop: shopDomain,
+    state: "",
+    isOnline: false,
+    accessToken,
+  });
+
+  const client = new shopify.clients.Rest({ session });
+  const path = collectionType === 'custom' ? 'custom_collections' : 'smart_collections';
+  const bodyKey = collectionType === 'custom' ? 'custom_collection' : 'smart_collection';
+
+  await client.put({
+    path: `${path}/${collectionId}`,
+    data: {
+      [bodyKey]: {
+        id: parseInt(collectionId, 10),
+        body_html: bodyHtml,
+      },
+    },
+  });
+
+  return true;
+}
