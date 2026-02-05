@@ -816,18 +816,27 @@ export async function registerRoutes(
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
     res.flushHeaders();
+
+    // Helper to send SSE event and flush immediately
+    const sendEvent = (data: object) => {
+      res.write(`data: ${JSON.stringify(data)}\n\n`);
+      if (typeof (res as any).flush === 'function') {
+        (res as any).flush();
+      }
+    };
 
     try {
       if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`);
+        sendEvent({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." });
         res.end();
         return;
       }
 
       const shop = await storage.getActiveShop();
       if (!shop || !shop.accessToken) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "No shop connected or access token missing" })}\n\n`);
+        sendEvent({ type: "error", error: "No shop connected or access token missing" });
         res.end();
         return;
       }
@@ -839,7 +848,7 @@ export async function registerRoutes(
       const productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
       
       if (productIdsWithIssues.length === 0) {
-        res.write(`data: ${JSON.stringify({ type: "complete", applied: 0, total: 0 })}\n\n`);
+        sendEvent({ type: "complete", applied: 0, total: 0 });
         res.end();
         return;
       }
@@ -852,12 +861,12 @@ export async function registerRoutes(
       const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
 
       // Send start event with batch info
-      res.write(`data: ${JSON.stringify({ 
+      sendEvent({ 
         type: "start", 
         total: totalProducts,
         batchSize: BATCH_SIZE,
         totalBatches
-      })}\n\n`);
+      });
 
       let appliedCount = 0;
       let errorCount = 0;
@@ -868,14 +877,14 @@ export async function registerRoutes(
         const batchProducts = productIdsWithIssues.slice(batchStart, batchEnd);
 
         // Send batch start event
-        res.write(`data: ${JSON.stringify({ 
+        sendEvent({ 
           type: "batch_start", 
           batch: batchIndex + 1, 
           totalBatches,
           batchStart: batchStart + 1,
           batchEnd,
           batchSize: batchProducts.length
-        })}\n\n`);
+        });
 
         for (let i = 0; i < batchProducts.length; i++) {
           const globalIndex = batchStart + i;
@@ -885,14 +894,14 @@ export async function registerRoutes(
 
           try {
             // Log: generating fixes
-            res.write(`data: ${JSON.stringify({ 
+            sendEvent({ 
               type: "log", 
               action: "generating",
               current: globalIndex + 1, 
               total: totalProducts, 
               product: product.title,
               message: `Generating AI fixes for "${product.title}"...`
-            })}\n\n`);
+            });
 
             const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
               generateFieldFix(product, "title"),
@@ -905,14 +914,14 @@ export async function registerRoutes(
             // Log: applying image
             let imageApplied = false;
             if (product.imageUrl) {
-              res.write(`data: ${JSON.stringify({ 
+              sendEvent({ 
                 type: "log", 
                 action: "image",
                 current: globalIndex + 1, 
                 total: totalProducts, 
                 product: product.title,
                 message: `Updating image for "${product.title}"...`
-              })}\n\n`);
+              });
 
               let imageId = product.imageId;
               if (!imageId) {
@@ -944,14 +953,14 @@ export async function registerRoutes(
             }
 
             // Log: applying SEO
-            res.write(`data: ${JSON.stringify({ 
+            sendEvent({ 
               type: "log", 
               action: "seo",
               current: globalIndex + 1, 
               total: totalProducts, 
               product: product.title,
               message: `Saving SEO changes to Shopify for "${product.title}"...`
-            })}\n\n`);
+            });
 
             const seoUpdates: Record<string, any> = { 
               title, 
@@ -979,26 +988,26 @@ export async function registerRoutes(
             }
 
             appliedCount++;
-            res.write(`data: ${JSON.stringify({ 
+            sendEvent({ 
               type: "applied", 
               current: globalIndex + 1, 
               total: totalProducts, 
               product: product.title,
               fixes: { title, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null },
               message: `✓ Fixed "${product.title}"`
-            })}\n\n`);
+            });
 
           } catch (err) {
             console.error(`Error fixing product ${productId}:`, err);
             errorCount++;
-            res.write(`data: ${JSON.stringify({ 
+            sendEvent({ 
               type: "error_product", 
               current: globalIndex + 1, 
               total: totalProducts, 
               product: product.title,
               error: "Failed to apply fixes",
               message: `✗ Error fixing "${product.title}"`
-            })}\n\n`);
+            });
           }
 
           // Small delay between products
@@ -1006,14 +1015,14 @@ export async function registerRoutes(
         }
 
         // Send batch complete event
-        res.write(`data: ${JSON.stringify({ 
+        sendEvent({ 
           type: "batch_complete", 
           batch: batchIndex + 1, 
           totalBatches,
           appliedInBatch: batchProducts.length,
           totalApplied: appliedCount,
           message: `Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`
-        })}\n\n`);
+        });
 
         // Brief pause between batches
         if (batchIndex < totalBatches - 1) {
@@ -1021,17 +1030,17 @@ export async function registerRoutes(
         }
       }
 
-      res.write(`data: ${JSON.stringify({ 
+      sendEvent({ 
         type: "complete", 
         applied: appliedCount, 
         total: totalProducts,
         errors: errorCount,
         message: `Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`
-      })}\n\n`);
+      });
       res.end();
     } catch (error) {
       console.error("Error in bulk fix:", error);
-      res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to complete bulk fix. Please try again." })}\n\n`);
+      sendEvent({ type: "error", error: "Failed to complete bulk fix. Please try again." });
       res.end();
     }
   });
