@@ -33,6 +33,15 @@ export async function registerRoutes(
     }
   });
 
+  // Check integration status (API keys configured)
+  app.get("/api/integrations/status", (req, res) => {
+    res.json({
+      openai: !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+      gemini: !!process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
+      openrouter: !!process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY,
+    });
+  });
+
   // Shopify OAuth initiation
   app.get("/api/auth/shopify", (req, res) => {
     const shop = req.query.shop as string;

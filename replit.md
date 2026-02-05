@@ -64,10 +64,15 @@ Database tables:
   - Product image presence verification
   - Auto-runs after product imports
 - **AI Bulk Fix**: AI-powered SEO suggestion generator:
-  - Uses OpenAI (via Replit AI Integrations) to generate optimized titles, descriptions, and handles
-  - Real-time progress streaming via SSE
+  - Supports multiple AI providers: OpenAI (ChatGPT), Google Gemini, Grok (xAI via OpenRouter)
+  - Generates optimized titles, descriptions, handles, image alt text, and image filenames
+  - Real-time progress streaming via SSE with batch processing
   - Copy-to-clipboard functionality for easy application in Shopify admin
   - Located in `server/ai-seo.ts`
+- **API Integrations Page**: Centralized management of AI provider connections:
+  - View status of configured AI integrations (OpenAI, Gemini, OpenRouter)
+  - Select preferred AI provider for SEO optimization
+  - Instructions for configuring new integrations via Replit Tools
 - **Product Backups**: Automatic and manual backup system:
   - Automatic backups created after every successful sync
   - Manual backup creation from Backups page

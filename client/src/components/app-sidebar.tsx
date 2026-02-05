@@ -1,4 +1,4 @@
-import { Package, LayoutDashboard, RefreshCw, Settings, Store, Search, Database } from "lucide-react";
+import { Package, LayoutDashboard, RefreshCw, Settings, Store, Search, Database, Plug } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -38,6 +38,11 @@ const menuItems = [
     title: "Backups",
     url: "/backups",
     icon: Database,
+  },
+  {
+    title: "API Integrations",
+    url: "/api-integrations",
+    icon: Plug,
   },
   {
     title: "Settings",

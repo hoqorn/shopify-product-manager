@@ -32,6 +32,7 @@ import AuditsSettings from "@/pages/settings/audits";
 import BulkToolsSettings from "@/pages/settings/bulk-tools";
 import ChangeLogsSettings from "@/pages/settings/change-logs";
 import IntegrationsSettings from "@/pages/settings/integrations";
+import ApiIntegrations from "@/pages/api-integrations";
 
 function Router() {
   return (
@@ -42,6 +43,7 @@ function Router() {
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />
+      <Route path="/api-integrations" component={ApiIntegrations} />
       <Route path="/settings" component={SettingsIndex} />
       <Route path="/settings/urlCanonical" component={UrlCanonicalSettings} />
       <Route path="/settings/metaTitle" component={MetaTitleSettings} />
