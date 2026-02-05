@@ -50,7 +50,9 @@ Generate an SEO-optimized title:`,
     temperature: 0.7,
   });
 
-  return response.choices[0]?.message?.content?.trim() || product.title;
+  const result = response.choices[0]?.message?.content?.trim() || product.title;
+  // Remove any quotes that the AI might add around the title
+  return result.replace(/^["']|["']$/g, '');
 }
 
 export async function generateDescriptionFix(product: Product): Promise<string> {
