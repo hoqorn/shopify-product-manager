@@ -1,4 +1,5 @@
 import express, { type Request, Response, NextFunction } from "express";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
@@ -11,6 +12,17 @@ declare module "http" {
     rawBody: unknown;
   }
 }
+
+// Enable compression middleware (required for res.flush() to work with SSE)
+app.use(compression({
+  filter: (req, res) => {
+    // Don't compress SSE responses - they need to stream without buffering
+    if (req.headers.accept === 'text/event-stream') {
+      return false;
+    }
+    return compression.filter(req, res);
+  }
+}));
 
 app.use(
   express.json({
