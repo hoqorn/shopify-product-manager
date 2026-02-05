@@ -506,36 +506,40 @@ export async function registerRoutes(
         }
 
         if (type === "export" || type === "full") {
-          // Push inventory updates to Shopify
+          // Push inventory updates to Shopify (requires location)
           if (!shop.locationId) {
-            throw new Error("No location configured. Please reconnect your store.");
-          }
+            if (type === "export") {
+              throw new Error("No location configured. Inventory export requires merchant approval for location access.");
+            }
+            // For "full" sync, just skip export if no location
+            console.log("Skipping inventory export: no location configured");
+          } else {
+            const products = await storage.getProducts(shop.id);
+            let exportCount = 0;
 
-          const products = await storage.getProducts(shop.id);
-          let exportCount = 0;
-
-          for (const product of products) {
-            if (product.inventoryItemId) {
-              try {
-                await updateShopifyInventory(
-                  shop.shopDomain,
-                  shop.accessToken,
-                  product.inventoryItemId,
-                  shop.locationId,
-                  product.inventoryQuantity || 0
-                );
-                exportCount++;
-              } catch (e) {
-                console.error(`Failed to update inventory for product ${product.id}:`, e);
+            for (const product of products) {
+              if (product.inventoryItemId) {
+                try {
+                  await updateShopifyInventory(
+                    shop.shopDomain,
+                    shop.accessToken,
+                    product.inventoryItemId,
+                    shop.locationId,
+                    product.inventoryQuantity || 0
+                  );
+                  exportCount++;
+                } catch (e) {
+                  console.error(`Failed to update inventory for product ${product.id}:`, e);
+                }
               }
             }
-          }
 
-          if (type === "export") {
-            productsAffected = exportCount;
-            message = `Pushed inventory for ${exportCount} products to Shopify`;
-          } else {
-            message = `Full sync completed: ${productsAffected} imported, ${exportCount} exported`;
+            if (type === "export") {
+              productsAffected = exportCount;
+              message = `Pushed inventory for ${exportCount} products to Shopify`;
+            } else {
+              message = `Full sync completed: ${productsAffected} imported, ${exportCount} exported`;
+            }
           }
         }
       } catch (syncError) {
