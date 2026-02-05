@@ -132,6 +132,13 @@ export interface IntegrationsSettings {
   enableAnalyticsEvents: boolean;
 }
 
+export type AiProvider = "default" | "openai" | "gemini" | "grok";
+
+export interface AiProviderSettings {
+  provider: AiProvider;
+  model: string;
+}
+
 export interface SeoSettings {
   urlCanonical: UrlCanonicalSettings;
   metaTitle: MetaTitleSettings;
@@ -151,6 +158,7 @@ export interface SeoSettings {
   bulkTools: BulkToolsSettings;
   changeLogs: ChangeLogsSettings;
   integrations: IntegrationsSettings;
+  aiProvider: AiProviderSettings;
 }
 
 export const defaultUrlCanonical: UrlCanonicalSettings = {
@@ -287,6 +295,11 @@ export const defaultIntegrations: IntegrationsSettings = {
   enableAnalyticsEvents: false,
 };
 
+export const defaultAiProvider: AiProviderSettings = {
+  provider: "default",
+  model: "gpt-4o-mini",
+};
+
 export const defaultSettings: SeoSettings = {
   urlCanonical: defaultUrlCanonical,
   metaTitle: defaultMetaTitle,
@@ -306,6 +319,7 @@ export const defaultSettings: SeoSettings = {
   bulkTools: defaultBulkTools,
   changeLogs: defaultChangeLogs,
   integrations: defaultIntegrations,
+  aiProvider: defaultAiProvider,
 };
 
 export type SettingsSection = keyof SeoSettings;

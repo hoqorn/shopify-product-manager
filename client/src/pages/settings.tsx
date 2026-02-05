@@ -1,5 +1,6 @@
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Store, Trash2, Shield, RefreshCw } from "lucide-react";
+import { Store, Trash2, Shield, RefreshCw, Sparkles } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,15 +16,72 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Shop } from "@shared/schema";
 
+type AiProvider = "default" | "openai" | "gemini" | "grok";
+
+interface Settings {
+  aiProvider?: {
+    provider: AiProvider;
+    model?: string;
+  };
+}
+
+const AI_PROVIDERS = [
+  { value: "default", label: "Default (OpenAI)", description: "Uses OpenAI GPT-4o-mini" },
+  { value: "openai", label: "ChatGPT (OpenAI)", description: "Uses OpenAI GPT-4o-mini" },
+  { value: "gemini", label: "Google Gemini", description: "Uses Gemini 2.5 Flash" },
+  { value: "grok", label: "Grok (xAI)", description: "Uses Grok 3 Mini via OpenRouter" },
+];
+
 export default function Settings() {
   const { toast } = useToast();
+  const [selectedProvider, setSelectedProvider] = useState<AiProvider>("default");
 
   const { data: shop, isLoading } = useQuery<Shop>({
     queryKey: ["/api/shop"],
+  });
+
+  const { data: settings } = useQuery<Settings>({
+    queryKey: ["/api/seo/settings"],
+    enabled: !!shop?.isActive,
+  });
+
+  useEffect(() => {
+    if (settings?.aiProvider?.provider) {
+      setSelectedProvider(settings.aiProvider.provider);
+    }
+  }, [settings]);
+
+  const saveAiProviderMutation = useMutation({
+    mutationFn: async (provider: AiProvider) => {
+      return apiRequest("POST", "/api/seo/settings", {
+        aiProvider: { provider, model: "" }
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/seo/settings"] });
+      toast({
+        title: "AI Provider Updated",
+        description: "Your AI provider preference has been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to save AI provider setting.",
+        variant: "destructive",
+      });
+    },
   });
 
   const disconnectMutation = useMutation({
@@ -153,6 +211,64 @@ export default function Settings() {
                 <a href="/">Connect Store</a>
               </Button>
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5" />
+            AI Provider
+          </CardTitle>
+          <CardDescription>
+            Choose which AI service to use for SEO optimization
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {shop?.isActive ? (
+            <>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">AI Provider</label>
+                <Select
+                  value={selectedProvider}
+                  onValueChange={(value: AiProvider) => {
+                    setSelectedProvider(value);
+                    saveAiProviderMutation.mutate(value);
+                  }}
+                  disabled={saveAiProviderMutation.isPending}
+                >
+                  <SelectTrigger className="w-full" data-testid="select-ai-provider">
+                    <SelectValue placeholder="Select AI provider" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AI_PROVIDERS.map((provider) => (
+                      <SelectItem key={provider.value} value={provider.value}>
+                        <div className="flex flex-col">
+                          <span>{provider.label}</span>
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {AI_PROVIDERS.find(p => p.value === selectedProvider)?.description}
+                </p>
+              </div>
+              <Separator />
+              <div className="text-sm text-muted-foreground space-y-1">
+                <p>The selected AI provider will be used for:</p>
+                <ul className="list-disc list-inside text-xs space-y-0.5">
+                  <li>AI Bulk Fix for SEO optimization</li>
+                  <li>Individual product SEO suggestions</li>
+                  <li>Product FAQ generation</li>
+                </ul>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Connect a Shopify store to configure AI settings.
+            </p>
           )}
         </CardContent>
       </Card>

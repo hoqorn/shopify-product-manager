@@ -103,7 +103,8 @@ export default function SeoAuditPage() {
                 batch: 0,
                 totalBatches: event.totalBatches || 1
               });
-              addLogEntry(`Starting AI Bulk Fix for ${event.total} products (${event.totalBatches} batches of ${event.batchSize})`, "info");
+              const providerInfo = event.aiProvider ? ` using ${event.aiProvider}` : "";
+              addLogEntry(`Starting AI Bulk Fix${providerInfo} for ${event.total} products (${event.totalBatches} batches of ${event.batchSize})`, "info");
               if (event.total === 0) {
                 toast({
                   title: "No Products to Fix",

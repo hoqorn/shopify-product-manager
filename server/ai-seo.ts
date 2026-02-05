@@ -1,17 +1,111 @@
 import OpenAI from "openai";
+import { GoogleGenAI } from "@google/genai";
 import { Product, SeoIssue } from "@shared/schema";
+import { AiProvider, AiProviderSettings, defaultAiProvider } from "@shared/settings-defaults";
 
-function getOpenAIClient(): OpenAI {
-  if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-    throw new Error("OpenAI API key is not configured");
-  }
-  return new OpenAI({
-    apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-    baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-  });
+interface AiClient {
+  provider: AiProvider;
+  openai?: OpenAI;
+  gemini?: GoogleGenAI;
+  model: string;
 }
 
-const MODEL = "gpt-4o-mini";
+const DEFAULT_MODELS: Record<AiProvider, string> = {
+  default: "gpt-4o-mini",
+  openai: "gpt-4o-mini",
+  gemini: "gemini-2.5-flash",
+  grok: "x-ai/grok-3-mini-beta",
+};
+
+function getAiClient(settings?: AiProviderSettings): AiClient {
+  const provider = settings?.provider || defaultAiProvider.provider;
+  const model = settings?.model || DEFAULT_MODELS[provider];
+
+  switch (provider) {
+    case "gemini":
+      if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        throw new Error("Gemini API key is not configured");
+      }
+      return {
+        provider,
+        gemini: new GoogleGenAI({ apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY }),
+        model,
+      };
+    
+    case "grok":
+      if (!process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        throw new Error("OpenRouter API key is not configured for Grok");
+      }
+      return {
+        provider,
+        openai: new OpenAI({
+          apiKey: process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY,
+          baseURL: process.env.AI_INTEGRATIONS_OPENROUTER_BASE_URL,
+        }),
+        model,
+      };
+    
+    case "openai":
+    case "default":
+    default:
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        throw new Error("OpenAI API key is not configured");
+      }
+      return {
+        provider: "openai",
+        openai: new OpenAI({
+          apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+          baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+        }),
+        model,
+      };
+  }
+}
+
+async function generateCompletion(
+  client: AiClient,
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens: number = 100
+): Promise<string> {
+  if (client.gemini) {
+    const response = await client.gemini.models.generateContent({
+      model: client.model,
+      contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+      config: { maxOutputTokens: maxTokens, temperature: 0.7 },
+    });
+    return response.text?.trim() || "";
+  } else if (client.openai) {
+    const response = await client.openai.chat.completions.create({
+      model: client.model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+      temperature: 0.7,
+    });
+    return response.choices[0]?.message?.content?.trim() || "";
+  }
+  throw new Error("No AI client configured");
+}
+
+let currentAiSettings: AiProviderSettings | undefined;
+
+export function setAiSettings(settings: AiProviderSettings) {
+  currentAiSettings = settings;
+}
+
+export function getAiProviderName(): string {
+  const provider = currentAiSettings?.provider || "default";
+  const names: Record<AiProvider, string> = {
+    default: "OpenAI (Default)",
+    openai: "ChatGPT",
+    gemini: "Google Gemini",
+    grok: "Grok (xAI)",
+  };
+  return names[provider];
+}
 
 export interface SeoFix {
   issueId: string;
@@ -23,79 +117,51 @@ export interface SeoFix {
 }
 
 export async function generateTitleFix(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO expert. Generate an optimized product title that is:
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an optimized product title that is:
 - Between 50-60 characters
 - Includes primary keywords
 - Clear and descriptive
 - Compelling for customers
-Only respond with the new title, nothing else.`,
-      },
-      {
-        role: "user",
-        content: `Current product title: "${product.title}"
+Only respond with the new title, nothing else.`;
+
+  const userPrompt = `Current product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}
 
-Generate an SEO-optimized title:`,
-      },
-    ],
-    max_tokens: 100,
-    temperature: 0.7,
-  });
+Generate an SEO-optimized title:`;
 
-  const result = response.choices[0]?.message?.content?.trim() || product.title;
-  // Remove any quotes that the AI might add around the title
-  return result.replace(/^["']|["']$/g, '');
+  const result = await generateCompletion(client, systemPrompt, userPrompt, 100);
+  return result.replace(/^["']|["']$/g, '') || product.title;
 }
 
 export async function generateDescriptionFix(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO expert. Generate an optimized meta description that is:
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an optimized meta description that is:
 - Between 140-155 characters
 - Includes a call to action
 - Contains relevant keywords
 - Compelling and informative
-Only respond with the new meta description, nothing else.`,
-      },
-      {
-        role: "user",
-        content: `Product title: "${product.title}"
+Only respond with the new meta description, nothing else.`;
+
+  const userPrompt = `Product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Current description: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 300)}
 
-Generate an SEO-optimized meta description:`,
-      },
-    ],
-    max_tokens: 200,
-    temperature: 0.7,
-  });
+Generate an SEO-optimized meta description:`;
 
-  return response.choices[0]?.message?.content?.trim() || "";
+  return await generateCompletion(client, systemPrompt, userPrompt, 200);
 }
 
 export async function generateKeywordOptimizedDescription(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
+  const client = getAiClient(currentAiSettings);
   const currentDesc = (product.description || "").replace(/<[^>]*>/g, "");
   
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are a professional e-commerce copywriter and SEO expert. Create a professionally formatted, keyword-optimized product description.
+  const systemPrompt = `You are a professional e-commerce copywriter and SEO expert. Create a professionally formatted, keyword-optimized product description.
 
 FORMATTING REQUIREMENTS:
 - Use HTML formatting for structure
@@ -119,26 +185,18 @@ WRITING STYLE:
 - Persuasive call-to-action phrases
 - No fluff or repetitive content
 
-Only respond with the HTML-formatted description. Do NOT include markdown code fences like \`\`\`html or \`\`\`. Just output the raw HTML directly.`,
-      },
-      {
-        role: "user",
-        content: `Product title: "${product.title}"
+Only respond with the HTML-formatted description. Do NOT include markdown code fences like \`\`\`html or \`\`\`. Just output the raw HTML directly.`;
+
+  const userPrompt = `Product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Current description context: ${currentDesc.substring(0, 800)}
 
-Generate a professionally formatted, keyword-optimized product description:`,
-      },
-    ],
-    max_tokens: 1000,
-    temperature: 0.7,
-  });
+Generate a professionally formatted, keyword-optimized product description:`;
 
-  let result = response.choices[0]?.message?.content?.trim() || currentDesc;
-  // Remove markdown code fences if AI added them
+  let result = await generateCompletion(client, systemPrompt, userPrompt, 1000);
   result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
-  return result;
+  return result || currentDesc;
 }
 
 export async function generateFieldFix(
@@ -165,105 +223,72 @@ export async function generateFieldFix(
 }
 
 export async function generateImageAltFix(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO expert. Generate short, keyword-focused image alt text that:
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate short, keyword-focused image alt text that:
 - Is SHORT: 30-50 characters maximum
 - Contains 2-4 key product keywords
 - Is descriptive but concise (e.g., "Black wireless bluetooth speaker" or "Women's high waist yoga pants")
 - Does NOT start with "Image of" or "Picture of"
 - No filler words, just essential keywords
-Only respond with the alt text, nothing else. No quotes.`,
-      },
-      {
-        role: "user",
-        content: `Product title: "${product.title}"
+Only respond with the alt text, nothing else. No quotes.`;
+
+  const userPrompt = `Product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Current alt text: "${product.imageAlt || "None"}"
 
-Generate SEO-optimized alt text for this product's main image:`,
-      },
-    ],
-    max_tokens: 100,
-    temperature: 0.7,
-  });
+Generate SEO-optimized alt text for this product's main image:`;
 
-  return response.choices[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || product.title;
+  const result = await generateCompletion(client, systemPrompt, userPrompt, 100);
+  return result.replace(/^["']|["']$/g, '') || product.title;
 }
 
 export async function generateImageFilenameFix(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO expert. Generate an SEO-friendly image filename that:
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an SEO-friendly image filename that:
 - Uses only lowercase letters, numbers, and hyphens
 - Is concise but descriptive (under 60 characters, not including extension)
 - Contains relevant keywords from the product
 - Describes what the image shows
 - Uses hyphens to separate words (not underscores or spaces)
 - Does NOT include file extension
-Only respond with the filename, nothing else. No quotes, no extension.`,
-      },
-      {
-        role: "user",
-        content: `Product title: "${product.title}"
+Only respond with the filename, nothing else. No quotes, no extension.`;
+
+  const userPrompt = `Product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 
-Generate an SEO-friendly image filename:`,
-      },
-    ],
-    max_tokens: 50,
-    temperature: 0.5,
-  });
+Generate an SEO-friendly image filename:`;
 
-  const filename = response.choices[0]?.message?.content?.trim() || "";
-  // Clean up the filename
+  const filename = await generateCompletion(client, systemPrompt, userPrompt, 50);
   return filename
     .toLowerCase()
-    .replace(/\.(jpg|jpeg|png|gif|webp)$/i, '') // Remove any extension
-    .replace(/[^a-z0-9-]/g, '-') // Only allow alphanumeric and hyphens
-    .replace(/-+/g, '-') // Replace multiple hyphens with single
-    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+    .replace(/\.(jpg|jpeg|png|gif|webp)$/i, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
     .substring(0, 60);
 }
 
 export async function generateHandleFix(product: Product): Promise<string> {
-  const openai = getOpenAIClient();
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are an SEO expert. Generate an SEO-friendly URL handle/slug that:
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an SEO-friendly URL handle/slug that:
 - Uses only lowercase letters, numbers, and hyphens
 - Is concise but descriptive (under 60 characters)
 - Contains relevant keywords
 - Is easy to read and remember
-Only respond with the new handle, nothing else. No slashes or special characters.`,
-      },
-      {
-        role: "user",
-        content: `Product title: "${product.title}"
+Only respond with the new handle, nothing else. No slashes or special characters.`;
+
+  const userPrompt = `Product title: "${product.title}"
 Current handle: "${product.handle || ""}"
 Product type: ${product.productType || "Unknown"}
 
-Generate an SEO-friendly URL handle:`,
-      },
-    ],
-    max_tokens: 50,
-    temperature: 0.5,
-  });
+Generate an SEO-friendly URL handle:`;
 
-  const handle = response.choices[0]?.message?.content?.trim() || "";
+  const handle = await generateCompletion(client, systemPrompt, userPrompt, 50);
   return handle.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
@@ -381,15 +406,10 @@ export interface FAQ {
 }
 
 export async function generateProductFAQs(product: Product): Promise<FAQ[]> {
-  const openai = getOpenAIClient();
+  const client = getAiClient(currentAiSettings);
   const cleanDescription = (product.description || "").replace(/<[^>]*>/g, "").substring(0, 500);
   
-  const response = await openai.chat.completions.create({
-    model: MODEL,
-    messages: [
-      {
-        role: "system",
-        content: `You are a helpful e-commerce assistant. Generate 3 concise FAQs for a product that customers commonly ask.
+  const systemPrompt = `You are a helpful e-commerce assistant. Generate 3 concise FAQs for a product that customers commonly ask.
 
 RULES:
 - Generate exactly 3 FAQs
@@ -399,26 +419,19 @@ RULES:
 - Use information from the product details provided
 
 Return as JSON array: [{"question": "...", "answer": "..."}]
-Only return the JSON array, nothing else.`,
-      },
-      {
-        role: "user",
-        content: `Product: "${product.title}"
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Product: "${product.title}"
 Type: ${product.productType || "General"}
 Vendor: ${product.vendor || "Unknown"}
 Price: $${product.price || "N/A"}
 Description: ${cleanDescription}
 
-Generate 3 helpful FAQs:`,
-      },
-    ],
-    max_tokens: 500,
-    temperature: 0.7,
-  });
+Generate 3 helpful FAQs:`;
 
-  const content = response.choices[0]?.message?.content?.trim() || "[]";
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 500);
   try {
-    const faqs = JSON.parse(content);
+    const faqs = JSON.parse(content || "[]");
     return Array.isArray(faqs) ? faqs.slice(0, 4) : [];
   } catch {
     return [];

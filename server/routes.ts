@@ -15,7 +15,7 @@ import {
   fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
 export async function registerRoutes(
@@ -287,12 +287,23 @@ export async function registerRoutes(
   // Generate AI FAQs for a product
   app.get("/api/products/:id/faqs", async (req, res) => {
     try {
-      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
         return res.json([]);
       }
 
-      const shop = await storage.getActiveShop();
-      if (!shop) {
+      // Load and set AI provider settings
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      // Check for appropriate API key based on provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        return res.json([]);
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        return res.json([]);
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
         return res.json([]);
       }
 
@@ -317,15 +328,30 @@ export async function registerRoutes(
     res.flushHeaders();
 
     try {
-      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured" })}\n\n`);
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "No shop connected" })}\n\n`);
         res.end();
         return;
       }
 
-      const shop = await storage.getActiveShop();
-      if (!shop) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "No shop connected" })}\n\n`);
+      // Load and set AI provider settings
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      // Check for appropriate API key based on provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "Gemini API is not configured. Please set up AI Integrations." })}\n\n`);
+        res.end();
+        return;
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." })}\n\n`);
+        res.end();
+        return;
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`);
         res.end();
         return;
       }
@@ -394,13 +420,24 @@ export async function registerRoutes(
   // Generate AI fix for a single field
   app.post("/api/products/:id/ai-fix-field", async (req, res) => {
     try {
-      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        return res.status(400).json({ error: "OpenAI API is not configured" });
-      }
-
       const shop = await storage.getActiveShop();
       if (!shop) {
         return res.status(400).json({ error: "No shop connected" });
+      }
+
+      // Load and set AI provider settings
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      // Check for appropriate API key based on provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        return res.status(400).json({ error: "Gemini API is not configured. Please set up AI Integrations." });
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        return res.status(400).json({ error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." });
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.status(400).json({ error: "OpenAI API is not configured. Please set up AI Integrations." });
       }
 
       const product = await storage.getProduct(req.params.id);
@@ -828,15 +865,30 @@ export async function registerRoutes(
     };
 
     try {
-      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        sendEvent({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." });
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        sendEvent({ type: "error", error: "No shop connected or access token missing" });
         res.end();
         return;
       }
 
-      const shop = await storage.getActiveShop();
-      if (!shop || !shop.accessToken) {
-        sendEvent({ type: "error", error: "No shop connected or access token missing" });
+      // Load and set AI provider settings
+      const settings = await storage.getSettings(shop.id);
+      const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+      
+      // Check for appropriate API key based on provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        sendEvent({ type: "error", error: "Gemini API is not configured. Please set up AI Integrations." });
+        res.end();
+        return;
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        sendEvent({ type: "error", error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." });
+        res.end();
+        return;
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        sendEvent({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." });
         res.end();
         return;
       }
@@ -859,13 +911,15 @@ export async function registerRoutes(
       const BATCH_SIZE = 50;
       const totalProducts = productIdsWithIssues.length;
       const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+      const aiProviderName = getAiProviderName();
 
       // Send start event with batch info
       sendEvent({ 
         type: "start", 
         total: totalProducts,
         batchSize: BATCH_SIZE,
-        totalBatches
+        totalBatches,
+        aiProvider: aiProviderName
       });
 
       let appliedCount = 0;
