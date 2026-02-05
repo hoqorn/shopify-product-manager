@@ -299,6 +299,126 @@ export async function fetchProductImageId(
   }
 }
 
+// Fetch existing collections from Shopify
+export async function fetchShopifyCollections(shopDomain: string, accessToken: string): Promise<Array<{ id: string; title: string; handle: string; productsCount: number }>> {
+  const session = new Session({
+    id: shopDomain,
+    shop: shopDomain,
+    state: "",
+    isOnline: false,
+    accessToken,
+  });
+
+  const client = new shopify.clients.Rest({ session });
+  const collections: Array<{ id: string; title: string; handle: string; productsCount: number }> = [];
+
+  // Fetch custom collections
+  const customResponse = await client.get({
+    path: "custom_collections",
+    query: { limit: "250" },
+  });
+  const customCollections = (customResponse.body as any).custom_collections || [];
+  for (const col of customCollections) {
+    collections.push({
+      id: col.id.toString(),
+      title: col.title,
+      handle: col.handle,
+      productsCount: col.products_count || 0,
+    });
+  }
+
+  // Fetch smart collections
+  const smartResponse = await client.get({
+    path: "smart_collections",
+    query: { limit: "250" },
+  });
+  const smartCollections = (smartResponse.body as any).smart_collections || [];
+  for (const col of smartCollections) {
+    collections.push({
+      id: col.id.toString(),
+      title: col.title,
+      handle: col.handle,
+      productsCount: col.products_count || 0,
+    });
+  }
+
+  return collections;
+}
+
+// Create a new custom collection in Shopify
+export async function createShopifyCollection(
+  shopDomain: string,
+  accessToken: string,
+  title: string,
+  productIds: string[]
+): Promise<{ id: string; title: string; handle: string; productsAdded: number; productsFailed: number } | null> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+
+    // Create the custom collection
+    const response = await client.post({
+      path: "custom_collections",
+      data: {
+        custom_collection: {
+          title,
+        },
+      },
+    });
+
+    const collection = (response.body as any).custom_collection;
+    const collectionId = collection.id.toString();
+
+    // Add products to the collection using collects
+    let productsAdded = 0;
+    let productsFailed = 0;
+    
+    for (const productId of productIds) {
+      // Validate productId is numeric
+      const numericId = parseInt(productId, 10);
+      if (isNaN(numericId)) {
+        console.error(`Invalid product ID (not numeric): ${productId}`);
+        productsFailed++;
+        continue;
+      }
+      
+      try {
+        await client.post({
+          path: "collects",
+          data: {
+            collect: {
+              product_id: numericId,
+              collection_id: parseInt(collectionId, 10),
+            },
+          },
+        });
+        productsAdded++;
+      } catch (err) {
+        console.error(`Failed to add product ${productId} to collection:`, err);
+        productsFailed++;
+      }
+    }
+
+    return {
+      id: collectionId,
+      title: collection.title,
+      handle: collection.handle,
+      productsAdded,
+      productsFailed,
+    };
+  } catch (error) {
+    console.error("Error creating collection:", error);
+    return null;
+  }
+}
+
 // Replace product image with new filename and alt text
 export async function replaceProductImage(
   shopDomain: string,

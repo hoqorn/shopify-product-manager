@@ -66,9 +66,15 @@ Database tables:
 - **AI Bulk Fix**: AI-powered SEO suggestion generator:
   - Supports multiple AI providers: OpenAI (ChatGPT), Google Gemini, Grok (xAI via OpenRouter)
   - Generates optimized titles, descriptions, handles, image alt text, and image filenames
-  - Real-time progress streaming via SSE with batch processing
+  - Real-time progress tracking via polling (500ms intervals) with batch processing
   - Copy-to-clipboard functionality for easy application in Shopify admin
   - Located in `server/ai-seo.ts`
+- **Product Categories**: AI-powered product categorization with Shopify integration:
+  - Analyzes products and suggests logical categories using AI
+  - Preview categories before creating in Shopify (shows "New category" label)
+  - Create individual categories or all at once with one click
+  - Automatically creates Shopify custom collections and assigns products
+  - View existing Shopify collections on the same page
 - **API Integrations Page**: Centralized management of AI provider connections:
   - View status of configured AI integrations (OpenAI, Gemini, OpenRouter)
   - Select preferred AI provider for SEO optimization

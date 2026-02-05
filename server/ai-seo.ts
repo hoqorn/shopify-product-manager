@@ -437,3 +437,71 @@ Generate 3 helpful FAQs:`;
     return [];
   }
 }
+
+export interface CategorySuggestion {
+  name: string;
+  productIds: string[];
+  productTitles: string[];
+  confidence: number;
+}
+
+export async function categorizeProducts(products: Product[]): Promise<CategorySuggestion[]> {
+  const client = getAiClient(currentAiSettings);
+  
+  // Prepare product list for AI
+  const productList = products.map(p => ({
+    id: p.id,
+    title: p.title,
+    type: p.productType || "",
+    vendor: p.vendor || "",
+  }));
+
+  const systemPrompt = `You are an e-commerce category expert. Analyze products and group them into logical categories.
+
+RULES:
+- Create 3-8 meaningful categories based on product similarities
+- Category names should be clear and customer-friendly (e.g., "Summer Dresses", "Kitchen Appliances")
+- Each product should belong to exactly one category
+- Group by product type, style, use case, or characteristics
+- If products are very different, create a "General" or "Other" category
+
+Return as JSON array:
+[{"name": "Category Name", "productIds": ["id1", "id2"], "confidence": 0.9}]
+
+confidence is 0-1 indicating how well products fit the category.
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Categorize these products:
+${JSON.stringify(productList, null, 2)}
+
+Return categories with product IDs grouped:`;
+
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 2000);
+  
+  try {
+    // Extract JSON from response (handle markdown code blocks)
+    let jsonContent = content;
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    if (jsonMatch) {
+      jsonContent = jsonMatch[1];
+    }
+    
+    const categories = JSON.parse(jsonContent || "[]");
+    if (!Array.isArray(categories)) return [];
+    
+    // Enrich with product titles
+    const productMap = new Map(products.map(p => [p.id, p.title]));
+    
+    return categories.map((cat: any) => ({
+      name: cat.name || "Uncategorized",
+      productIds: Array.isArray(cat.productIds) ? cat.productIds : [],
+      productTitles: Array.isArray(cat.productIds) 
+        ? cat.productIds.map((id: string) => productMap.get(id) || "Unknown")
+        : [],
+      confidence: typeof cat.confidence === "number" ? cat.confidence : 0.8,
+    }));
+  } catch (e) {
+    console.error("Failed to parse category response:", e);
+    return [];
+  }
+}

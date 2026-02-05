@@ -33,6 +33,7 @@ import BulkToolsSettings from "@/pages/settings/bulk-tools";
 import ChangeLogsSettings from "@/pages/settings/change-logs";
 import IntegrationsSettings from "@/pages/settings/integrations";
 import ApiIntegrations from "@/pages/api-integrations";
+import Categories from "@/pages/categories";
 
 function Router() {
   return (
@@ -40,6 +41,7 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/products" component={Products} />
       <Route path="/products/:id" component={ProductDetail} />
+      <Route path="/categories" component={Categories} />
       <Route path="/seo" component={SeoAudit} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />

@@ -15,8 +15,9 @@ import {
   fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
+import { fetchShopifyCollections, createShopifyCollection } from "./shopify";
 
 // Progress tracking for bulk fix operations
 interface BulkFixProgress {
@@ -1108,6 +1109,121 @@ export async function registerRoutes(
         addProgressLog("Error: Failed to complete bulk fix", "error");
       }
     })();
+  });
+
+  // Product Categorization API endpoints
+  
+  // Get existing Shopify collections
+  app.get("/api/collections", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+      const collections = await fetchShopifyCollections(shop.shopDomain, shop.accessToken);
+      res.json(collections);
+    } catch (error) {
+      console.error("Error fetching collections:", error);
+      res.status(500).json({ error: "Failed to fetch collections" });
+    }
+  });
+
+  // AI categorize products (preview only - doesn't create in Shopify)
+  app.post("/api/categories/suggest", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+
+      // Load AI settings
+      const settings = await storage.getSettings(shop.id);
+      const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      // Check AI provider
+      const provider = aiSettings.provider || "default";
+      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        return res.status(400).json({ error: "Gemini API is not configured" });
+      } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        return res.status(400).json({ error: "OpenRouter API is not configured for Grok" });
+      } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.status(400).json({ error: "OpenAI API is not configured" });
+      }
+
+      const products = await storage.getProducts(shop.id);
+      if (products.length === 0) {
+        return res.json({ categories: [], message: "No products to categorize" });
+      }
+
+      const categories = await categorizeProducts(products);
+      res.json({ 
+        categories, 
+        aiProvider: getAiProviderName(),
+        productCount: products.length 
+      });
+    } catch (error) {
+      console.error("Error categorizing products:", error);
+      res.status(500).json({ error: "Failed to categorize products" });
+    }
+  });
+
+  // Create category in Shopify and move products
+  app.post("/api/categories/create", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(401).json({ error: "No shop connected" });
+      }
+
+      const { name, productIds } = req.body;
+      if (!name || !Array.isArray(productIds) || productIds.length === 0) {
+        return res.status(400).json({ error: "Category name and product IDs are required" });
+      }
+
+      // Get Shopify product IDs from our local product IDs
+      const products = await storage.getProducts(shop.id);
+      const shopifyProductIds = productIds
+        .map(id => products.find(p => p.id === id)?.shopifyProductId)
+        .filter(Boolean) as string[];
+
+      if (shopifyProductIds.length === 0) {
+        return res.status(400).json({ error: "No valid products found for this category" });
+      }
+
+      const collection = await createShopifyCollection(
+        shop.shopDomain,
+        shop.accessToken,
+        name,
+        shopifyProductIds
+      );
+
+      if (!collection) {
+        return res.status(500).json({ error: "Failed to create collection in Shopify" });
+      }
+
+      // Check if any products were actually added
+      if (collection.productsAdded === 0) {
+        return res.status(500).json({ 
+          error: "Collection created but failed to add any products",
+          collection: { id: collection.id, title: collection.title }
+        });
+      }
+
+      res.json({
+        success: true,
+        collection: {
+          id: collection.id,
+          title: collection.title,
+          handle: collection.handle,
+        },
+        productsAdded: collection.productsAdded,
+        productsFailed: collection.productsFailed,
+      });
+    } catch (error) {
+      console.error("Error creating category:", error);
+      res.status(500).json({ error: "Failed to create category" });
+    }
   });
 
   // Settings API endpoints
