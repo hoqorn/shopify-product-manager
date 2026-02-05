@@ -171,13 +171,12 @@ export async function generateImageAltFix(product: Product): Promise<string> {
     messages: [
       {
         role: "system",
-        content: `You are an SEO expert. Generate optimized image alt text that:
-- Describes the product clearly and concisely (50-125 characters)
-- Includes relevant keywords naturally
-- Is specific and descriptive (not generic like "product image")
-- Helps visually impaired users understand the image
+        content: `You are an SEO expert. Generate short, keyword-focused image alt text that:
+- Is SHORT: 30-50 characters maximum
+- Contains 2-4 key product keywords
+- Is descriptive but concise (e.g., "Black wireless bluetooth speaker" or "Women's high waist yoga pants")
 - Does NOT start with "Image of" or "Picture of"
-- Uses natural language that fits in a sentence
+- No filler words, just essential keywords
 Only respond with the alt text, nothing else. No quotes.`,
       },
       {
