@@ -231,6 +231,47 @@ function checkImageAltText(product: Product, shopId: string): IssueData[] {
       recommendation: "Add at least one product image with descriptive alt text",
       productId: product.id,
     });
+  } else {
+    const alt = product.imageAlt || "";
+    const genericPhrases = ["image", "photo", "picture", "product", "item", "img"];
+    
+    if (!alt || alt.trim().length === 0) {
+      issues.push({
+        resourceType: "product",
+        resourceId: product.shopifyProductId,
+        resourceTitle: product.title,
+        issueType: "image_alt_missing",
+        severity: "critical",
+        message: "Image alt text is missing",
+        currentValue: "(empty)",
+        recommendation: "Add descriptive alt text (50-125 characters) for accessibility and SEO",
+        productId: product.id,
+      });
+    } else if (alt.length < 20) {
+      issues.push({
+        resourceType: "product",
+        resourceId: product.shopifyProductId,
+        resourceTitle: product.title,
+        issueType: "image_alt_too_short",
+        severity: "warning",
+        message: `Image alt text is too short (${alt.length} characters)`,
+        currentValue: alt,
+        recommendation: "Expand alt text to at least 50 characters for better SEO",
+        productId: product.id,
+      });
+    } else if (genericPhrases.some(phrase => alt.toLowerCase() === phrase)) {
+      issues.push({
+        resourceType: "product",
+        resourceId: product.shopifyProductId,
+        resourceTitle: product.title,
+        issueType: "image_alt_generic",
+        severity: "warning",
+        message: "Image alt text is too generic",
+        currentValue: alt,
+        recommendation: "Use descriptive alt text that describes the product specifically",
+        productId: product.id,
+      });
+    }
   }
 
   return issues;

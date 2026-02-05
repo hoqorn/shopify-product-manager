@@ -33,7 +33,7 @@ export interface ShopifyProduct {
   product_type: string | null;
   handle: string;
   status: string;
-  images: Array<{ src: string }>;
+  images: Array<{ id: number; src: string; alt: string | null }>;
   variants: ShopifyVariant[];
 }
 
@@ -189,6 +189,7 @@ export interface ShopifyProductUpdate {
   title?: string;
   body_html?: string;
   handle?: string;
+  images?: Array<{ id: number; alt: string }>;
 }
 
 export async function updateShopifyProduct(

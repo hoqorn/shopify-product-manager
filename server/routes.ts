@@ -347,8 +347,8 @@ export async function registerRoutes(
       }
 
       const { field, optimizeKeywords } = req.body;
-      if (!field || !["title", "description", "handle"].includes(field)) {
-        return res.status(400).json({ error: "Invalid field. Must be title, description, or handle" });
+      if (!field || !["title", "description", "handle", "imageAlt"].includes(field)) {
+        return res.status(400).json({ error: "Invalid field. Must be title, description, handle, or imageAlt" });
       }
 
       const suggestion = await generateFieldFix(product, field, optimizeKeywords === true);
@@ -357,6 +357,7 @@ export async function registerRoutes(
       if (field === "title") currentValue = product.title || "";
       else if (field === "description") currentValue = product.description || "";
       else if (field === "handle") currentValue = product.handle || "";
+      else if (field === "imageAlt") currentValue = product.imageAlt || "";
 
       res.json({
         field,
@@ -383,12 +384,13 @@ export async function registerRoutes(
         return res.status(404).json({ error: "Product not found" });
       }
 
-      const { title, description, handle } = req.body;
-      const updates: Partial<{ title: string; description: string; handle: string }> = {};
+      const { title, description, handle, imageAlt } = req.body;
+      const updates: Partial<{ title: string; description: string; handle: string; imageAlt: string }> = {};
 
       if (title !== undefined) updates.title = title;
       if (description !== undefined) updates.description = description;
       if (handle !== undefined) updates.handle = handle;
+      if (imageAlt !== undefined) updates.imageAlt = imageAlt;
 
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({ error: "No valid updates provided" });
@@ -399,10 +401,13 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Shop access token missing. Please reconnect your store." });
       }
 
-      const shopifyUpdates: { title?: string; body_html?: string; handle?: string } = {};
+      const shopifyUpdates: { title?: string; body_html?: string; handle?: string; images?: Array<{ id: number; alt: string }> } = {};
       if (updates.title) shopifyUpdates.title = updates.title;
       if (updates.description) shopifyUpdates.body_html = updates.description;
       if (updates.handle) shopifyUpdates.handle = updates.handle;
+      if (updates.imageAlt && product.imageId) {
+        shopifyUpdates.images = [{ id: parseInt(product.imageId), alt: updates.imageAlt }];
+      }
 
       await updateShopifyProduct(
         shop.shopDomain,
@@ -421,7 +426,8 @@ export async function registerRoutes(
           const fieldMatch = (
             (issue.issueType.includes("title") && updates.title) ||
             (issue.issueType.includes("description") && updates.description) ||
-            (issue.issueType.includes("handle") && updates.handle)
+            (issue.issueType.includes("handle") && updates.handle) ||
+            (issue.issueType.includes("image_alt") && updates.imageAlt)
           );
           if (fieldMatch) {
             await storage.resolveSeoIssue(issue.id);
@@ -486,6 +492,8 @@ export async function registerRoutes(
                 handle: product.handle,
                 status: product.status,
                 imageUrl: product.images[0]?.src || null,
+                imageAlt: product.images[0]?.alt || null,
+                imageId: product.images[0]?.id?.toString() || null,
                 inventoryQuantity: variant.inventory_quantity || 0,
                 price: variant.price || null,
                 compareAtPrice: variant.compare_at_price,

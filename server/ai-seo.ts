@@ -143,7 +143,7 @@ Generate a professionally formatted, keyword-optimized product description:`,
 
 export async function generateFieldFix(
   product: Product,
-  field: "title" | "description" | "handle",
+  field: "title" | "description" | "handle" | "imageAlt",
   optimizeKeywords: boolean = false
 ): Promise<string> {
   switch (field) {
@@ -155,9 +155,44 @@ export async function generateFieldFix(
         : generateDescriptionFix(product);
     case "handle":
       return generateHandleFix(product);
+    case "imageAlt":
+      return generateImageAltFix(product);
     default:
       throw new Error(`Unknown field: ${field}`);
   }
+}
+
+export async function generateImageAltFix(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert. Generate optimized image alt text that:
+- Describes the product clearly and concisely (50-125 characters)
+- Includes relevant keywords naturally
+- Is specific and descriptive (not generic like "product image")
+- Helps visually impaired users understand the image
+- Does NOT start with "Image of" or "Picture of"
+- Uses natural language that fits in a sentence
+Only respond with the alt text, nothing else. No quotes.`,
+      },
+      {
+        role: "user",
+        content: `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current alt text: "${product.imageAlt || "None"}"
+
+Generate SEO-optimized alt text for this product's main image:`,
+      },
+    ],
+    max_tokens: 100,
+    temperature: 0.7,
+  });
+
+  return response.choices[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || product.title;
 }
 
 export async function generateHandleFix(product: Product): Promise<string> {
@@ -223,6 +258,13 @@ export async function generateFixForIssue(
         field = "handle";
         break;
 
+      case "image_alt_missing":
+      case "image_alt_too_short":
+      case "image_alt_generic":
+        suggestion = await generateImageAltFix(product);
+        field = "imageAlt" as any;
+        break;
+
       default:
         return null;
     }
@@ -259,6 +301,9 @@ export async function generateBulkFixes(
     "handle_too_long",
     "handle_numeric_only",
     "duplicate_handle",
+    "image_alt_missing",
+    "image_alt_too_short",
+    "image_alt_generic",
   ];
 
   const fixableIssues = issues.filter(

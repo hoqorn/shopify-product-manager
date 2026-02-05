@@ -26,6 +26,8 @@ export const products = pgTable("products", {
   handle: text("handle"),
   status: text("status").default("active"),
   imageUrl: text("image_url"),
+  imageAlt: text("image_alt"),
+  imageId: text("image_id"),
   inventoryQuantity: integer("inventory_quantity").default(0),
   price: decimal("price", { precision: 10, scale: 2 }),
   compareAtPrice: decimal("compare_at_price", { precision: 10, scale: 2 }),

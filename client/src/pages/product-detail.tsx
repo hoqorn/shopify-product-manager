@@ -31,11 +31,11 @@ interface SeoFix {
   productId: string;
   productTitle: string;
   suggestion: string;
-  field: "title" | "description" | "handle";
+  field: "title" | "description" | "handle" | "imageAlt";
 }
 
 interface PendingChange {
-  field: "title" | "description" | "handle";
+  field: "title" | "description" | "handle" | "imageAlt";
   before: string;
   after: string;
   issueType: string;
@@ -164,6 +164,7 @@ export default function ProductDetail() {
               if (fix.field === "title") beforeValue = product.title || "";
               else if (fix.field === "description") beforeValue = product.description || "";
               else if (fix.field === "handle") beforeValue = product.handle || "";
+              else if (fix.field === "imageAlt") beforeValue = product.imageAlt || "";
 
               newChanges.push({
                 field: fix.field,
@@ -584,6 +585,36 @@ export default function ProductDetail() {
                 </div>
 
                 <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted-foreground">Image Alt Text</label>
+                    {product.imageUrl && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => fixFieldMutation.mutate({ field: "imageAlt" })}
+                        disabled={fixFieldMutation.isPending}
+                        data-testid="button-fix-imagealt"
+                      >
+                        {fixingField === "imageAlt" ? (
+                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                        ) : (
+                          <Wand2 className="w-3 h-3 mr-1" />
+                        )}
+                        Fix
+                      </Button>
+                    )}
+                  </div>
+                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-imagealt">
+                    {product.imageAlt || <span className="text-muted-foreground italic">No alt text set</span>}
+                    {product.imageAlt && (
+                      <span className="text-xs text-muted-foreground ml-2">
+                        ({product.imageAlt.length} chars)
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">SKU</label>
                   <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-sku">
                     {product.sku || "Not set"}
@@ -703,7 +734,7 @@ export default function ProductDetail() {
                     data-testid={`change-${change.field}`}
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge>{change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Badge>
+                      <Badge>{change.field === "imageAlt" ? "Image Alt" : change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Badge>
                       <Badge variant="outline">{formatIssueType(change.issueType)}</Badge>
                     </div>
 
