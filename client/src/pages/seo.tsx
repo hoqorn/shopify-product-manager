@@ -6,19 +6,21 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Copy, Loader2 } from "lucide-react";
+import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Loader2 } from "lucide-react";
 import { useState, useCallback } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import type { SeoIssue, SeoAudit, Shop } from "@shared/schema";
 
-interface SeoFix {
-  issueId: string;
-  issueType: string;
-  productId: string;
-  productTitle: string;
-  suggestion: string;
-  field: "title" | "description" | "handle";
+interface AppliedFix {
+  product: string;
+  fixes: {
+    title: string;
+    description: string;
+    handle: string;
+    imageAlt: string;
+    imageFilename: string | null;
+  };
 }
 
 export default function SeoAuditPage() {
@@ -27,14 +29,14 @@ export default function SeoAuditPage() {
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [bulkFixing, setBulkFixing] = useState(false);
-  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0 });
-  const [fixes, setFixes] = useState<SeoFix[]>([]);
+  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0, status: "" });
+  const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
   const [showFixes, setShowFixes] = useState(false);
 
   const runBulkFix = useCallback(async () => {
     setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0 });
-    setFixes([]);
+    setBulkFixProgress({ current: 0, total: 0, status: "" });
+    setAppliedFixes([]);
     setShowFixes(true);
 
     try {
@@ -58,29 +60,45 @@ export default function SeoAuditPage() {
           try {
             const event = JSON.parse(line.slice(6));
             if (event.type === "start") {
-              setBulkFixProgress({ current: 0, total: event.total });
+              setBulkFixProgress({ current: 0, total: event.total, status: "Starting..." });
               if (event.total === 0) {
                 toast({
-                  title: "No Issues to Fix",
-                  description: "There are no fixable SEO issues. Run an audit first.",
+                  title: "No Products to Fix",
+                  description: "All products have been optimized. Run an audit first.",
                 });
               }
-            } else if (event.type === "progress") {
-              setBulkFixProgress({ current: event.current, total: event.total });
-              if (event.fix) {
-                setFixes((prev) => [...prev, event.fix]);
-              }
+            } else if (event.type === "generating") {
+              setBulkFixProgress({ 
+                current: event.current, 
+                total: event.total, 
+                status: `Generating fixes for: ${event.product}` 
+              });
+            } else if (event.type === "applied") {
+              setBulkFixProgress({ 
+                current: event.current, 
+                total: event.total, 
+                status: `Applied fixes to: ${event.product}` 
+              });
+              setAppliedFixes((prev) => [...prev, { product: event.product, fixes: event.fixes }]);
+            } else if (event.type === "error_product") {
+              setBulkFixProgress({ 
+                current: event.current, 
+                total: event.total, 
+                status: `Failed: ${event.product}` 
+              });
             } else if (event.type === "complete") {
+              queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
+              queryClient.invalidateQueries({ queryKey: ["/api/products"] });
               toast({
-                title: "AI Fixes Generated",
-                description: event.total > 0
-                  ? `Generated ${event.total} suggestions for your SEO issues.`
-                  : "No fixes were generated.",
+                title: "Bulk Fix Complete",
+                description: event.applied > 0
+                  ? `Successfully applied AI fixes to ${event.applied} products in Shopify!`
+                  : "No products were fixed.",
               });
             } else if (event.type === "error") {
               toast({
                 title: "Bulk Fix Error",
-                description: event.error || "An error occurred while generating fixes.",
+                description: event.error || "An error occurred.",
                 variant: "destructive",
               });
             }
@@ -101,14 +119,6 @@ export default function SeoAuditPage() {
       setBulkFixing(false);
     }
   }, [toast]);
-
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast({
-      title: "Copied",
-      description: "Suggestion copied to clipboard.",
-    });
-  };
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({
     queryKey: ["/api/shop"],
@@ -308,17 +318,17 @@ export default function SeoAuditPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Wand2 className="w-5 h-5" />
-              AI Suggestions
+              AI Bulk Fix Progress
             </CardTitle>
             <CardDescription>
               {bulkFixing
-                ? `Generating fixes... ${bulkFixProgress.current}/${bulkFixProgress.total}`
-                : `${fixes.length} suggestions generated. Copy and apply these fixes in your Shopify admin.`}
+                ? bulkFixProgress.status || `Processing ${bulkFixProgress.current}/${bulkFixProgress.total} products...`
+                : `${appliedFixes.length} products fixed and saved to Shopify!`}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {bulkFixing && (
-              <div className="mb-4">
+              <div className="mb-4 space-y-2">
                 <Progress
                   value={
                     bulkFixProgress.total > 0
@@ -327,43 +337,51 @@ export default function SeoAuditPage() {
                   }
                   className="h-2"
                 />
+                <p className="text-sm text-muted-foreground text-center">
+                  {bulkFixProgress.current} / {bulkFixProgress.total} products
+                </p>
               </div>
             )}
-            {fixes.length > 0 ? (
+            {appliedFixes.length > 0 ? (
               <div className="space-y-3 max-h-[400px] overflow-y-auto">
-                {fixes.map((fix) => (
+                {appliedFixes.map((fix, index) => (
                   <div
-                    key={fix.issueId}
+                    key={index}
                     className="p-3 border rounded-lg space-y-2"
-                    data-testid={`fix-${fix.issueId}`}
+                    data-testid={`applied-fix-${index}`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-sm truncate max-w-[200px]">
-                          {fix.productTitle}
-                        </span>
-                        <Badge variant="outline" className="text-xs">
-                          {fix.field}
-                        </Badge>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => copyToClipboard(fix.suggestion)}
-                        data-testid={`copy-fix-${fix.issueId}`}
-                      >
-                        <Copy className="w-4 h-4" />
-                      </Button>
+                    <div className="flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-primary" />
+                      <span className="font-medium text-sm truncate">
+                        {fix.product}
+                      </span>
                     </div>
-                    <p className="text-sm bg-muted p-2 rounded break-all">
-                      {fix.suggestion}
-                    </p>
+                    <div className="grid gap-1 text-xs">
+                      <div className="flex gap-2">
+                        <Badge variant="outline" className="shrink-0">Title</Badge>
+                        <span className="truncate text-muted-foreground">{fix.fixes.title}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Badge variant="outline" className="shrink-0">Handle</Badge>
+                        <span className="truncate text-muted-foreground">{fix.fixes.handle}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Badge variant="outline" className="shrink-0">Image Alt</Badge>
+                        <span className="truncate text-muted-foreground">{fix.fixes.imageAlt}</span>
+                      </div>
+                      {fix.fixes.imageFilename && (
+                        <div className="flex gap-2">
+                          <Badge variant="outline" className="shrink-0">Image File</Badge>
+                          <span className="truncate text-muted-foreground">{fix.fixes.imageFilename}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             ) : !bulkFixing ? (
               <p className="text-muted-foreground text-center py-4">
-                No suggestions yet. Click "AI Bulk Fix" to generate suggestions.
+                No products fixed yet. Click "AI Bulk Fix" to optimize all products with SEO issues.
               </p>
             ) : null}
           </CardContent>

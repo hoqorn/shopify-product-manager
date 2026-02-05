@@ -12,6 +12,7 @@ import {
   updateShopifyInventory,
   updateShopifyProduct,
   replaceProductImage,
+  fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs } from "./ai-seo";
@@ -810,29 +811,23 @@ export async function registerRoutes(
     }
   });
 
-  // AI Bulk Fix - Generate suggestions for SEO issues (always SSE)
+  // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
-    // Always use SSE response
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
     res.flushHeaders();
 
     try {
-      // Check for OpenAI configuration
       if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        res.write(
-          `data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`
-        );
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`);
         res.end();
         return;
       }
 
       const shop = await storage.getActiveShop();
-      if (!shop) {
-        res.write(
-          `data: ${JSON.stringify({ type: "error", error: "No shop connected" })}\n\n`
-        );
+      if (!shop || !shop.accessToken) {
+        res.write(`data: ${JSON.stringify({ type: "error", error: "No shop connected or access token missing" })}\n\n`);
         res.end();
         return;
       }
@@ -840,25 +835,11 @@ export async function registerRoutes(
       const issues = await storage.getSeoIssues(shop.id);
       const unresolvedIssues = issues.filter((i) => !i.isResolved);
 
-      // Filter to fixable issue types
-      const fixableTypes = [
-        "title_missing", "title_too_short", "title_too_long", "duplicate_title",
-        "description_missing", "description_too_short",
-        "handle_missing", "handle_not_seo_friendly", "handle_too_long", "handle_numeric_only", "duplicate_handle",
-      ];
-      const fixableIssues = unresolvedIssues.filter(
-        (i) => fixableTypes.includes(i.issueType) && i.productId
-      );
-
-      // Send initial start event with total count
-      res.write(
-        `data: ${JSON.stringify({ type: "start", total: fixableIssues.length })}\n\n`
-      );
-
-      if (fixableIssues.length === 0) {
-        res.write(
-          `data: ${JSON.stringify({ type: "complete", fixes: [], total: 0 })}\n\n`
-        );
+      // Get unique products with issues
+      const productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
+      
+      if (productIdsWithIssues.length === 0) {
+        res.write(`data: ${JSON.stringify({ type: "complete", applied: 0, total: 0 })}\n\n`);
         res.end();
         return;
       }
@@ -866,30 +847,118 @@ export async function registerRoutes(
       const products = await storage.getProducts(shop.id);
       const productMap = new Map(products.map((p) => [p.id, p]));
 
-      const allFixes: SeoFix[] = [];
+      // Send start event
+      res.write(`data: ${JSON.stringify({ type: "start", total: productIdsWithIssues.length })}\n\n`);
 
-      await generateBulkFixes(
-        fixableIssues,
-        productMap,
-        (current, total, fix) => {
-          res.write(
-            `data: ${JSON.stringify({ type: "progress", current, total, fix })}\n\n`
-          );
-          if (fix) {
-            allFixes.push(fix);
+      let appliedCount = 0;
+
+      for (let i = 0; i < productIdsWithIssues.length; i++) {
+        const productId = productIdsWithIssues[i];
+        const product = productMap.get(productId);
+        if (!product) continue;
+
+        try {
+          // Generate all 5 field fixes for this product (like "Fix All Issues" on product page)
+          res.write(`data: ${JSON.stringify({ type: "generating", current: i + 1, total: productIdsWithIssues.length, product: product.title })}\n\n`);
+
+          const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
+            generateFieldFix(product, "title"),
+            generateFieldFix(product, "description", true), // keyword optimized
+            generateFieldFix(product, "handle"),
+            generateFieldFix(product, "imageAlt"),
+            generateFieldFix(product, "imageFilename"),
+          ]);
+
+          // Apply image changes first if product has an image
+          let imageApplied = false;
+          if (product.imageUrl) {
+            let imageId = product.imageId;
+            if (!imageId) {
+              // Fetch imageId from Shopify if missing
+              const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
+              if (imageData) {
+                imageId = imageData.imageId;
+                await storage.updateProduct(productId, { imageId: imageData.imageId });
+              }
+            }
+            if (imageId) {
+              const newImage = await replaceProductImage(
+                shop.shopDomain,
+                shop.accessToken,
+                product.shopifyProductId,
+                imageId,
+                product.imageUrl,
+                imageFilename,
+                imageAlt
+              );
+              if (newImage) {
+                await storage.updateProduct(productId, {
+                  imageUrl: newImage.src,
+                  imageAlt: newImage.alt || imageAlt,
+                  imageId: newImage.id.toString(),
+                });
+                imageApplied = true;
+              }
+            }
           }
-        }
-      );
 
-      res.write(
-        `data: ${JSON.stringify({ type: "complete", fixes: allFixes, total: allFixes.length })}\n\n`
-      );
+          // Apply SEO text changes to Shopify
+          const seoUpdates: Record<string, any> = { 
+            title, 
+            body_html: description, 
+            handle 
+          };
+
+          await updateShopifyProduct(
+            shop.shopDomain,
+            shop.accessToken,
+            product.shopifyProductId,
+            seoUpdates
+          );
+
+          // Update local database
+          await storage.updateProduct(productId, {
+            title,
+            description,
+            handle,
+            imageAlt: imageApplied ? undefined : imageAlt,
+          });
+
+          // Mark related issues as resolved
+          const productIssues = unresolvedIssues.filter(i => i.productId === productId);
+          for (const issue of productIssues) {
+            await storage.resolveSeoIssue(issue.id);
+          }
+
+          appliedCount++;
+          res.write(`data: ${JSON.stringify({ 
+            type: "applied", 
+            current: i + 1, 
+            total: productIdsWithIssues.length, 
+            product: product.title,
+            fixes: { title, description, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null }
+          })}\n\n`);
+
+        } catch (err) {
+          console.error(`Error fixing product ${productId}:`, err);
+          res.write(`data: ${JSON.stringify({ 
+            type: "error_product", 
+            current: i + 1, 
+            total: productIdsWithIssues.length, 
+            product: product.title,
+            error: "Failed to apply fixes"
+          })}\n\n`);
+        }
+
+        // Small delay between products
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+
+      res.write(`data: ${JSON.stringify({ type: "complete", applied: appliedCount, total: productIdsWithIssues.length })}\n\n`);
       res.end();
     } catch (error) {
-      console.error("Error generating bulk fixes:", error);
-      res.write(
-        `data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes. Please try again." })}\n\n`
-      );
+      console.error("Error in bulk fix:", error);
+      res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to complete bulk fix. Please try again." })}\n\n`);
       res.end();
     }
   });
