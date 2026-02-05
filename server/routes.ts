@@ -1010,8 +1010,8 @@ export async function registerRoutes(
             });
           }
 
-          // Small delay between products
-          await new Promise(resolve => setTimeout(resolve, 200));
+          // 1 minute delay between products to avoid API rate limits
+          await new Promise(resolve => setTimeout(resolve, 60000));
         }
 
         // Send batch complete event
