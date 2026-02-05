@@ -374,3 +374,53 @@ export async function generateBulkFixes(
 
   return fixes;
 }
+
+export interface FAQ {
+  question: string;
+  answer: string;
+}
+
+export async function generateProductFAQs(product: Product): Promise<FAQ[]> {
+  const openai = getOpenAIClient();
+  const cleanDescription = (product.description || "").replace(/<[^>]*>/g, "").substring(0, 500);
+  
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are a helpful e-commerce assistant. Generate 3 concise FAQs for a product that customers commonly ask.
+
+RULES:
+- Generate exactly 3 FAQs
+- Questions should be short (under 60 characters)
+- Answers should be helpful and concise (1-2 sentences, under 150 characters)
+- Focus on: shipping, sizing/compatibility, care/usage, returns, or product features
+- Use information from the product details provided
+
+Return as JSON array: [{"question": "...", "answer": "..."}]
+Only return the JSON array, nothing else.`,
+      },
+      {
+        role: "user",
+        content: `Product: "${product.title}"
+Type: ${product.productType || "General"}
+Vendor: ${product.vendor || "Unknown"}
+Price: $${product.price || "N/A"}
+Description: ${cleanDescription}
+
+Generate 3 helpful FAQs:`,
+      },
+    ],
+    max_tokens: 500,
+    temperature: 0.7,
+  });
+
+  const content = response.choices[0]?.message?.content?.trim() || "[]";
+  try {
+    const faqs = JSON.parse(content);
+    return Array.isArray(faqs) ? faqs.slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}

@@ -1,12 +1,13 @@
 import {
   type Shop, type InsertShop,
   type Product, type InsertProduct,
+  type ProductImage, type InsertProductImage,
   type SyncLog, type InsertSyncLog,
   type SeoIssue, type InsertSeoIssue,
   type SeoAudit, type InsertSeoAudit,
   type ShopSettings,
   type ProductBackup, type InsertProductBackup,
-  shops, products, syncLogs, seoIssues, seoAudits, shopSettings, productBackups
+  shops, products, productImages, syncLogs, seoIssues, seoAudits, shopSettings, productBackups
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, desc, and } from "drizzle-orm";
@@ -36,6 +37,11 @@ export interface IStorage {
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product | undefined>;
   upsertProduct(product: InsertProduct): Promise<Product>;
   deleteProductsByShop(shopId: string): Promise<void>;
+
+  // Product image operations
+  getProductImages(productId: string): Promise<ProductImage[]>;
+  saveProductImages(productId: string, images: InsertProductImage[]): Promise<void>;
+  deleteProductImages(productId: string): Promise<void>;
 
   // Sync log operations
   getSyncLogs(shopId: string): Promise<SyncLog[]>;
@@ -139,6 +145,22 @@ export class DatabaseStorage implements IStorage {
 
   async deleteProductsByShop(shopId: string): Promise<void> {
     await db.delete(products).where(eq(products.shopId, shopId));
+  }
+
+  // Product image operations
+  async getProductImages(productId: string): Promise<ProductImage[]> {
+    return db.select().from(productImages).where(eq(productImages.productId, productId)).orderBy(productImages.position);
+  }
+
+  async saveProductImages(productId: string, images: InsertProductImage[]): Promise<void> {
+    await db.delete(productImages).where(eq(productImages.productId, productId));
+    if (images.length > 0) {
+      await db.insert(productImages).values(images);
+    }
+  }
+
+  async deleteProductImages(productId: string): Promise<void> {
+    await db.delete(productImages).where(eq(productImages.productId, productId));
   }
 
   // Sync log operations

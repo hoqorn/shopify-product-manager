@@ -23,7 +23,12 @@ import {
   Globe
 } from "lucide-react";
 import { useState, useCallback } from "react";
-import type { Product, SeoIssue, Shop } from "@shared/schema";
+import type { Product, SeoIssue, Shop, ProductImage } from "@shared/schema";
+
+interface FAQ {
+  question: string;
+  answer: string;
+}
 
 interface SeoFix {
   issueId: string;
@@ -63,6 +68,18 @@ export default function ProductDetail() {
     queryKey: ["/api/products", productId, "seo-issues"],
     enabled: !!productId && !!shop,
   });
+
+  const { data: productImages = [] } = useQuery<ProductImage[]>({
+    queryKey: ["/api/products", productId, "images"],
+    enabled: !!productId && !!shop,
+  });
+
+  const { data: faqs = [], isLoading: faqsLoading } = useQuery<FAQ[]>({
+    queryKey: ["/api/products", productId, "faqs"],
+    enabled: !!productId && !!shop,
+  });
+
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
   const fixFieldMutation = useMutation({
     mutationFn: async ({ field, optimizeKeywords }: { field: string; optimizeKeywords?: boolean }) => {
@@ -408,14 +425,44 @@ export default function ProductDetail() {
             <CardTitle className="text-lg">Product Info</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {product.imageUrl && (
+            {/* Image Gallery */}
+            {productImages.length > 0 ? (
+              <div className="space-y-2">
+                <img
+                  src={productImages[selectedImageIndex]?.src || product.imageUrl || undefined}
+                  alt={productImages[selectedImageIndex]?.alt || product.title}
+                  className="w-full rounded-lg object-cover aspect-square"
+                  data-testid="img-product"
+                />
+                {productImages.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto pb-2">
+                    {productImages.map((img, idx) => (
+                      <button
+                        key={img.id}
+                        onClick={() => setSelectedImageIndex(idx)}
+                        className={`flex-shrink-0 w-16 h-16 rounded border-2 overflow-hidden ${
+                          idx === selectedImageIndex ? "border-primary" : "border-transparent"
+                        }`}
+                        data-testid={`btn-image-${idx}`}
+                      >
+                        <img
+                          src={img.src}
+                          alt={img.alt || `Image ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : product.imageUrl ? (
               <img
                 src={product.imageUrl}
                 alt={product.title}
                 className="w-full rounded-lg object-cover aspect-square"
                 data-testid="img-product"
               />
-            )}
+            ) : null}
             <div className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Status</span>
@@ -450,6 +497,29 @@ export default function ProductDetail() {
                   <span className="text-muted-foreground">Barcode</span>
                   <span className="truncate max-w-[120px]">{product.barcode}</span>
                 </div>
+              )}
+            </div>
+
+            {/* FAQ Section */}
+            <div className="border-t pt-4 mt-4">
+              <h4 className="font-medium text-sm mb-3">Customer FAQs</h4>
+              {faqsLoading ? (
+                <div className="space-y-2">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full" />
+                  ))}
+                </div>
+              ) : faqs.length > 0 ? (
+                <div className="space-y-3">
+                  {faqs.map((faq, idx) => (
+                    <div key={idx} className="text-sm" data-testid={`faq-${idx}`}>
+                      <p className="font-medium text-foreground">{faq.question}</p>
+                      <p className="text-muted-foreground mt-1">{faq.answer}</p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No FAQs available</p>
               )}
             </div>
           </CardContent>

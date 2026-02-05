@@ -14,7 +14,7 @@ import {
   replaceProductImage,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 
 export async function registerRoutes(
@@ -259,6 +259,52 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error getting product SEO issues:", error);
       res.status(500).json({ error: "Failed to get SEO issues" });
+    }
+  });
+
+  // Get product images
+  app.get("/api/products/:id/images", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.json([]);
+      }
+
+      const images = await storage.getProductImages(req.params.id);
+      res.json(images);
+    } catch (error) {
+      console.error("Error getting product images:", error);
+      res.status(500).json({ error: "Failed to get images" });
+    }
+  });
+
+  // Generate AI FAQs for a product
+  app.get("/api/products/:id/faqs", async (req, res) => {
+    try {
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.json([]);
+      }
+
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.json([]);
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.json([]);
+      }
+
+      const faqs = await generateProductFAQs(product);
+      res.json(faqs);
+    } catch (error) {
+      console.error("Error generating FAQs:", error);
+      res.json([]);
     }
   });
 
@@ -554,7 +600,7 @@ export async function registerRoutes(
           for (const product of shopifyProducts) {
             // Handle all variants
             for (const variant of product.variants) {
-              await storage.upsertProduct({
+              const savedProduct = await storage.upsertProduct({
                 shopId: shop.id,
                 shopifyProductId: String(product.id),
                 shopifyVariantId: String(variant.id),
@@ -576,6 +622,21 @@ export async function registerRoutes(
                 sku: variant.sku,
                 barcode: variant.barcode,
               });
+              
+              // Save all product images
+              if (product.images && product.images.length > 0) {
+                const productImages = product.images.map((img: any, idx: number) => ({
+                  productId: savedProduct.id,
+                  shopifyImageId: String(img.id),
+                  src: img.src,
+                  alt: img.alt || null,
+                  position: img.position || idx + 1,
+                  width: img.width || null,
+                  height: img.height || null,
+                }));
+                await storage.saveProductImages(savedProduct.id, productImages);
+              }
+              
               productsAffected++;
             }
           }

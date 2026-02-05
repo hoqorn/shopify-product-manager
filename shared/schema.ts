@@ -36,6 +36,17 @@ export const products = pgTable("products", {
   lastSyncedAt: timestamp("last_synced_at").defaultNow(),
 });
 
+export const productImages = pgTable("product_images", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  productId: varchar("product_id").notNull().references(() => products.id),
+  shopifyImageId: text("shopify_image_id").notNull(),
+  src: text("src").notNull(),
+  alt: text("alt"),
+  position: integer("position").default(1),
+  width: integer("width"),
+  height: integer("height"),
+});
+
 export const syncLogs = pgTable("sync_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   shopId: varchar("shop_id").notNull().references(() => shops.id),
@@ -77,6 +88,7 @@ export const seoAudits = pgTable("seo_audits", {
 
 export const insertShopSchema = createInsertSchema(shops).omit({ id: true, installedAt: true });
 export const insertProductSchema = createInsertSchema(products).omit({ id: true, lastSyncedAt: true });
+export const insertProductImageSchema = createInsertSchema(productImages).omit({ id: true });
 export const insertSyncLogSchema = createInsertSchema(syncLogs).omit({ id: true, createdAt: true });
 export const insertSeoIssueSchema = createInsertSchema(seoIssues).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertSeoAuditSchema = createInsertSchema(seoAudits).omit({ id: true, createdAt: true });
@@ -86,6 +98,9 @@ export type Shop = typeof shops.$inferSelect;
 
 export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type Product = typeof products.$inferSelect;
+
+export type InsertProductImage = z.infer<typeof insertProductImageSchema>;
+export type ProductImage = typeof productImages.$inferSelect;
 
 export type InsertSyncLog = z.infer<typeof insertSyncLogSchema>;
 export type SyncLog = typeof syncLogs.$inferSelect;
