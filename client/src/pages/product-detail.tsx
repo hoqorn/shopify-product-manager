@@ -31,11 +31,11 @@ interface SeoFix {
   productId: string;
   productTitle: string;
   suggestion: string;
-  field: "title" | "description" | "handle" | "imageAlt";
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
 }
 
 interface PendingChange {
-  field: "title" | "description" | "handle" | "imageAlt";
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
   before: string;
   after: string;
   issueType: string;
@@ -106,11 +106,32 @@ export default function ProductDetail() {
 
   const applyChangesMutation = useMutation({
     mutationFn: async (changes: PendingChange[]) => {
-      const updates: Record<string, string> = {};
-      for (const change of changes) {
-        updates[change.field] = change.after;
+      // Separate image filename changes (need different API)
+      const imageFilenameChange = changes.find(c => c.field === "imageFilename");
+      const otherChanges = changes.filter(c => c.field !== "imageFilename");
+
+      // Apply image filename change first (if any)
+      if (imageFilenameChange) {
+        const imageAltChange = changes.find(c => c.field === "imageAlt");
+        await apiRequest("POST", `/api/products/${productId}/replace-image`, {
+          filename: imageFilenameChange.after,
+          alt: imageAltChange?.after || undefined,
+        });
+        // If alt was applied with image, remove from other changes
+        if (imageAltChange) {
+          const idx = otherChanges.findIndex(c => c.field === "imageAlt");
+          if (idx !== -1) otherChanges.splice(idx, 1);
+        }
       }
-      return apiRequest("PATCH", `/api/products/${productId}/seo`, updates);
+
+      // Apply other SEO changes
+      if (otherChanges.length > 0) {
+        const updates: Record<string, string> = {};
+        for (const change of otherChanges) {
+          updates[change.field] = change.after;
+        }
+        await apiRequest("PATCH", `/api/products/${productId}/seo`, updates);
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/products", productId] });
@@ -165,6 +186,11 @@ export default function ProductDetail() {
               else if (fix.field === "description") beforeValue = product.description || "";
               else if (fix.field === "handle") beforeValue = product.handle || "";
               else if (fix.field === "imageAlt") beforeValue = product.imageAlt || "";
+              else if (fix.field === "imageFilename") {
+                const url = product.imageUrl || "";
+                const match = url.match(/\/([^\/\?]+)(\?|$)/);
+                beforeValue = match ? match[1] : "unknown";
+              }
 
               newChanges.push({
                 field: fix.field,
@@ -615,6 +641,36 @@ export default function ProductDetail() {
                 </div>
 
                 <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-medium text-muted-foreground">Image Filename</label>
+                    {product.imageUrl && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => fixFieldMutation.mutate({ field: "imageFilename" })}
+                        disabled={fixFieldMutation.isPending}
+                        data-testid="button-fix-imagefilename"
+                      >
+                        {fixingField === "imageFilename" ? (
+                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                        ) : (
+                          <Wand2 className="w-3 h-3 mr-1" />
+                        )}
+                        Fix
+                      </Button>
+                    )}
+                  </div>
+                  <div className="text-sm bg-muted p-3 rounded font-mono text-xs break-all" data-testid="text-seo-imagefilename">
+                    {product.imageUrl ? (
+                      (() => {
+                        const match = product.imageUrl.match(/\/([^\/\?]+)(\?|$)/);
+                        return match ? match[1] : "unknown";
+                      })()
+                    ) : <span className="text-muted-foreground italic">No image</span>}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
                   <label className="text-xs font-medium text-muted-foreground">SKU</label>
                   <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-sku">
                     {product.sku || "Not set"}
@@ -734,7 +790,7 @@ export default function ProductDetail() {
                     data-testid={`change-${change.field}`}
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge>{change.field === "imageAlt" ? "Image Alt" : change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Badge>
+                      <Badge>{change.field === "imageAlt" ? "Image Alt" : change.field === "imageFilename" ? "Image Filename" : change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Badge>
                       <Badge variant="outline">{formatIssueType(change.issueType)}</Badge>
                     </div>
 

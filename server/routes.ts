@@ -11,6 +11,7 @@ import {
   verifyHmac,
   updateShopifyInventory,
   updateShopifyProduct,
+  replaceProductImage,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix } from "./ai-seo";
@@ -347,8 +348,8 @@ export async function registerRoutes(
       }
 
       const { field, optimizeKeywords } = req.body;
-      if (!field || !["title", "description", "handle", "imageAlt"].includes(field)) {
-        return res.status(400).json({ error: "Invalid field. Must be title, description, handle, or imageAlt" });
+      if (!field || !["title", "description", "handle", "imageAlt", "imageFilename"].includes(field)) {
+        return res.status(400).json({ error: "Invalid field. Must be title, description, handle, imageAlt, or imageFilename" });
       }
 
       const suggestion = await generateFieldFix(product, field, optimizeKeywords === true);
@@ -358,6 +359,12 @@ export async function registerRoutes(
       else if (field === "description") currentValue = product.description || "";
       else if (field === "handle") currentValue = product.handle || "";
       else if (field === "imageAlt") currentValue = product.imageAlt || "";
+      else if (field === "imageFilename") {
+        // Extract current filename from URL
+        const url = product.imageUrl || "";
+        const match = url.match(/\/([^\/\?]+)(\?|$)/);
+        currentValue = match ? match[1] : "unknown";
+      }
 
       res.json({
         field,
@@ -439,6 +446,61 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating product SEO:", error);
       res.status(500).json({ error: "Failed to update product SEO" });
+    }
+  });
+
+  // Replace product image with new filename and alt text
+  app.post("/api/products/:id/replace-image", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      if (!shop.accessToken) {
+        return res.status(400).json({ error: "Shop access token missing. Please reconnect your store." });
+      }
+
+      if (!product.imageUrl || !product.imageId) {
+        return res.status(400).json({ error: "Product has no image to replace" });
+      }
+
+      const { filename, alt } = req.body;
+      if (!filename) {
+        return res.status(400).json({ error: "Filename is required" });
+      }
+
+      // Replace the image in Shopify
+      const newImage = await replaceProductImage(
+        shop.shopDomain,
+        shop.accessToken,
+        product.shopifyProductId,
+        product.imageId,
+        product.imageUrl,
+        filename,
+        alt || product.imageAlt || product.title
+      );
+
+      if (!newImage) {
+        return res.status(500).json({ error: "Failed to replace image" });
+      }
+
+      // Update local database
+      const updatedProduct = await storage.updateProduct(req.params.id, {
+        imageUrl: newImage.src,
+        imageId: newImage.id.toString(),
+        imageAlt: newImage.alt,
+      });
+
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error replacing product image:", error);
+      res.status(500).json({ error: "Failed to replace product image" });
     }
   });
 

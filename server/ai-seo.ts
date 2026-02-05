@@ -143,7 +143,7 @@ Generate a professionally formatted, keyword-optimized product description:`,
 
 export async function generateFieldFix(
   product: Product,
-  field: "title" | "description" | "handle" | "imageAlt",
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename",
   optimizeKeywords: boolean = false
 ): Promise<string> {
   switch (field) {
@@ -157,6 +157,8 @@ export async function generateFieldFix(
       return generateHandleFix(product);
     case "imageAlt":
       return generateImageAltFix(product);
+    case "imageFilename":
+      return generateImageFilenameFix(product);
     default:
       throw new Error(`Unknown field: ${field}`);
   }
@@ -193,6 +195,46 @@ Generate SEO-optimized alt text for this product's main image:`,
   });
 
   return response.choices[0]?.message?.content?.trim().replace(/^["']|["']$/g, '') || product.title;
+}
+
+export async function generateImageFilenameFix(product: Product): Promise<string> {
+  const openai = getOpenAIClient();
+  const response = await openai.chat.completions.create({
+    model: MODEL,
+    messages: [
+      {
+        role: "system",
+        content: `You are an SEO expert. Generate an SEO-friendly image filename that:
+- Uses only lowercase letters, numbers, and hyphens
+- Is concise but descriptive (under 60 characters, not including extension)
+- Contains relevant keywords from the product
+- Describes what the image shows
+- Uses hyphens to separate words (not underscores or spaces)
+- Does NOT include file extension
+Only respond with the filename, nothing else. No quotes, no extension.`,
+      },
+      {
+        role: "user",
+        content: `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+
+Generate an SEO-friendly image filename:`,
+      },
+    ],
+    max_tokens: 50,
+    temperature: 0.5,
+  });
+
+  const filename = response.choices[0]?.message?.content?.trim() || "";
+  // Clean up the filename
+  return filename
+    .toLowerCase()
+    .replace(/\.(jpg|jpeg|png|gif|webp)$/i, '') // Remove any extension
+    .replace(/[^a-z0-9-]/g, '-') // Only allow alphanumeric and hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single
+    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+    .substring(0, 60);
 }
 
 export async function generateHandleFix(product: Product): Promise<string> {

@@ -250,3 +250,69 @@ export async function exchangeCodeForToken(shop: string, code: string): Promise<
   const data = await response.json();
   return data.access_token;
 }
+
+// Generate SEO-friendly filename from title
+export function generateSeoFilename(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+    .replace(/\s+/g, '-') // Replace spaces with hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single
+    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+    .substring(0, 100); // Limit length
+}
+
+// Replace product image with new filename and alt text
+export async function replaceProductImage(
+  shopDomain: string,
+  accessToken: string,
+  productId: string,
+  currentImageId: string,
+  currentImageUrl: string,
+  newFilename: string,
+  newAlt: string
+): Promise<{ id: number; src: string; alt: string } | null> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = new shopify.clients.Rest({ session });
+
+    // Step 1: Create new image with the new filename (using src URL - Shopify will download it)
+    const createResponse = await client.post({
+      path: `products/${productId}/images`,
+      data: {
+        image: {
+          src: currentImageUrl,
+          alt: newAlt,
+          filename: newFilename + '.jpg', // Add extension
+        },
+      },
+    });
+
+    const newImage = (createResponse.body as any).image;
+
+    // Step 2: Delete the old image
+    try {
+      await client.delete({
+        path: `products/${productId}/images/${currentImageId}`,
+      });
+    } catch (deleteError) {
+      console.error("Failed to delete old image, but new image was created:", deleteError);
+    }
+
+    return {
+      id: newImage.id,
+      src: newImage.src,
+      alt: newImage.alt || newAlt,
+    };
+  } catch (error) {
+    console.error("Error replacing product image:", error);
+    throw error;
+  }
+}
