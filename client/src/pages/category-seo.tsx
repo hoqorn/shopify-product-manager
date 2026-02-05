@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, Check, FileText, ArrowRight, AlertTriangle, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Loader2, Sparkles, Check, FileText, ArrowRight, AlertTriangle, RefreshCw, CheckCircle2, ExternalLink, Link2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
+
+interface Shop {
+  id: string;
+  shopDomain: string;
+  accessToken: string;
+}
 
 interface CollectionDetail {
   id: string;
@@ -32,6 +38,14 @@ interface GenerateResponse {
   count: number;
 }
 
+const SYSTEM_COLLECTION_PATTERNS = [
+  /chatgpt/i,
+  /ai product description/i,
+  /all products/i,
+  /frontpage/i,
+  /home page/i,
+];
+
 export default function CategorySeo() {
   const { toast } = useToast();
   const [selectedCollections, setSelectedCollections] = useState<Set<string>>(new Set());
@@ -39,9 +53,32 @@ export default function CategorySeo() {
   const [appliedDescriptions, setAppliedDescriptions] = useState<Set<string>>(new Set());
   const [aiProvider, setAiProvider] = useState<string>("");
 
+  const { data: shop } = useQuery<Shop>({
+    queryKey: ["/api/shop"],
+  });
+
   const { data: collections, isLoading: collectionsLoading, isError: collectionsError, refetch: refetchCollections } = useQuery<CollectionDetail[]>({
     queryKey: ["/api/collections/details"],
   });
+
+  const filteredCollections = useMemo(() => {
+    if (!collections) return [];
+    return collections.filter((col) => {
+      const title = col.title.toLowerCase();
+      return !SYSTEM_COLLECTION_PATTERNS.some((pattern) => pattern.test(title));
+    });
+  }, [collections]);
+
+  const getShopifyCollectionUrl = (collectionId: string) => {
+    if (!shop?.shopDomain) return null;
+    const domain = shop.shopDomain.replace('.myshopify.com', '');
+    return `https://admin.shopify.com/store/${domain}/collections/${collectionId}`;
+  };
+
+  const getStorefrontCollectionUrl = (handle: string) => {
+    if (!shop?.shopDomain) return null;
+    return `https://${shop.shopDomain}/collections/${handle}`;
+  };
 
   const generateMutation = useMutation({
     mutationFn: async (collectionIds?: string[]) => {
@@ -140,8 +177,8 @@ export default function CategorySeo() {
   };
 
   const selectAll = () => {
-    if (collections) {
-      setSelectedCollections(new Set(collections.map(c => c.id)));
+    if (filteredCollections) {
+      setSelectedCollections(new Set(filteredCollections.map(c => c.id)));
     }
   };
 
@@ -227,45 +264,75 @@ export default function CategorySeo() {
                 Try Again
               </Button>
             </div>
-          ) : collections && collections.length > 0 ? (
+          ) : filteredCollections && filteredCollections.length > 0 ? (
             <div className="grid gap-3 max-h-96 overflow-y-auto">
-              {collections.map((collection, idx) => (
-                <div
-                  key={collection.id}
-                  className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover-elevate ${selectedCollections.has(collection.id) ? "border-primary bg-primary/5" : ""}`}
-                  onClick={() => toggleSelection(collection.id)}
-                  data-testid={`collection-item-${idx}`}
-                >
-                  <Checkbox
-                    checked={selectedCollections.has(collection.id)}
-                    onCheckedChange={() => toggleSelection(collection.id)}
-                    data-testid={`checkbox-collection-${idx}`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium" data-testid={`text-collection-title-${idx}`}>{collection.title}</span>
-                      <Badge variant="secondary" className="text-xs">
-                        {collection.collectionType}
-                      </Badge>
-                      <Badge variant="outline" className="text-xs">
-                        {collection.productsCount} products
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground truncate" data-testid={`text-collection-handle-${idx}`}>
-                      /{collection.handle}
-                    </p>
-                    {collection.bodyHtml ? (
-                      <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                        Current: {collection.bodyHtml.replace(/<[^>]*>/g, '').slice(0, 100)}...
+              {filteredCollections.map((collection, idx) => {
+                const adminUrl = getShopifyCollectionUrl(collection.id);
+                const storefrontUrl = getStorefrontCollectionUrl(collection.handle);
+                return (
+                  <div
+                    key={collection.id}
+                    className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover-elevate ${selectedCollections.has(collection.id) ? "border-primary bg-primary/5" : ""}`}
+                    onClick={() => toggleSelection(collection.id)}
+                    data-testid={`collection-item-${idx}`}
+                  >
+                    <Checkbox
+                      checked={selectedCollections.has(collection.id)}
+                      onCheckedChange={() => toggleSelection(collection.id)}
+                      data-testid={`checkbox-collection-${idx}`}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium" data-testid={`text-collection-title-${idx}`}>{collection.title}</span>
+                        <Badge variant="secondary" className="text-xs">
+                          {collection.collectionType}
+                        </Badge>
+                        <Badge variant="outline" className="text-xs">
+                          {collection.productsCount} products
+                        </Badge>
+                        {storefrontUrl && (
+                          <a
+                            href={storefrontUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-muted-foreground hover:text-primary transition-colors"
+                            title="View on storefront"
+                            data-testid={`link-storefront-${idx}`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                        {adminUrl && (
+                          <a
+                            href={adminUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-muted-foreground hover:text-primary transition-colors"
+                            title="Edit in Shopify Admin"
+                            data-testid={`link-admin-${idx}`}
+                          >
+                            <Link2 className="h-3.5 w-3.5" />
+                          </a>
+                        )}
+                      </div>
+                      <p className="text-sm text-muted-foreground truncate" data-testid={`text-collection-handle-${idx}`}>
+                        /{collection.handle}
                       </p>
-                    ) : (
-                      <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">
+                      {collection.bodyHtml ? (
+                        <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
+                          Current: {collection.bodyHtml.replace(/<[^>]*>/g, '').slice(0, 100)}...
+                        </p>
+                      ) : (
+                        <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">
                         No description set
                       </p>
                     )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="text-muted-foreground text-center py-8" data-testid="text-no-collections">

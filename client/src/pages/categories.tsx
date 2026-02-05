@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Sparkles, Check, FolderPlus, Package, ChevronDown, ChevronUp, AlertCircle, AlertTriangle, Link2, FileText } from "lucide-react";
+import { Loader2, Sparkles, Check, FolderPlus, Package, ChevronDown, ChevronUp, AlertCircle, AlertTriangle, Link2, FileText, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+interface Shop {
+  id: string;
+  shopDomain: string;
+  accessToken: string;
+}
 
 interface CategorySuggestion {
   name: string;
@@ -32,6 +38,14 @@ interface Collection {
   productsCount: number;
 }
 
+const SYSTEM_COLLECTION_PATTERNS = [
+  /chatgpt/i,
+  /ai product description/i,
+  /all products/i,
+  /frontpage/i,
+  /home page/i,
+];
+
 const tierColors: Record<number, string> = {
   1: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
   2: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
@@ -52,9 +66,32 @@ export default function Categories() {
   const [creatingCategories, setCreatingCategories] = useState<Set<string>>(new Set());
   const [aiProvider, setAiProvider] = useState<string>("");
 
+  const { data: shop } = useQuery<Shop>({
+    queryKey: ["/api/shop"],
+  });
+
   const { data: collections, isLoading: collectionsLoading, isError: collectionsError, refetch: refetchCollections } = useQuery<Collection[]>({
     queryKey: ["/api/collections"],
   });
+
+  const filteredCollections = useMemo(() => {
+    if (!collections) return [];
+    return collections.filter((col) => {
+      const title = col.title.toLowerCase();
+      return !SYSTEM_COLLECTION_PATTERNS.some((pattern) => pattern.test(title));
+    });
+  }, [collections]);
+
+  const getShopifyCollectionUrl = (collectionId: string) => {
+    if (!shop?.shopDomain) return null;
+    const domain = shop.shopDomain.replace('.myshopify.com', '');
+    return `https://admin.shopify.com/store/${domain}/collections/${collectionId}`;
+  };
+
+  const getStorefrontCollectionUrl = (handle: string) => {
+    if (!shop?.shopDomain) return null;
+    return `https://${shop.shopDomain}/collections/${handle}`;
+  };
 
   const suggestMutation = useMutation({
     mutationFn: async () => {
@@ -413,17 +450,47 @@ export default function Categories() {
                 Try Again
               </Button>
             </div>
-          ) : collections && collections.length > 0 ? (
+          ) : filteredCollections && filteredCollections.length > 0 ? (
             <div className="grid gap-3">
-              {collections.map((collection, idx) => (
-                <div key={collection.id} className="flex items-center justify-between p-3 border rounded-lg" data-testid={`collection-item-${idx}`}>
-                  <div>
-                    <span className="font-medium" data-testid={`text-collection-title-${idx}`}>{collection.title}</span>
-                    <p className="text-sm text-muted-foreground" data-testid={`text-collection-handle-${idx}`}>/{collection.handle}</p>
+              {filteredCollections.map((collection, idx) => {
+                const adminUrl = getShopifyCollectionUrl(collection.id);
+                const storefrontUrl = getStorefrontCollectionUrl(collection.handle);
+                return (
+                  <div key={collection.id} className="flex items-center justify-between p-3 border rounded-lg" data-testid={`collection-item-${idx}`}>
+                    <div className="flex-1">
+                      <span className="font-medium" data-testid={`text-collection-title-${idx}`}>{collection.title}</span>
+                      <p className="text-sm text-muted-foreground" data-testid={`text-collection-handle-${idx}`}>/{collection.handle}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {storefrontUrl && (
+                        <a
+                          href={storefrontUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-muted-foreground hover:text-primary transition-colors"
+                          title="View on storefront"
+                          data-testid={`link-storefront-${idx}`}
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      )}
+                      {adminUrl && (
+                        <a
+                          href={adminUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-muted-foreground hover:text-primary transition-colors"
+                          title="Edit in Shopify Admin"
+                          data-testid={`link-admin-${idx}`}
+                        >
+                          <Link2 className="h-4 w-4" />
+                        </a>
+                      )}
+                      <Badge variant="secondary" data-testid={`badge-collection-count-${idx}`}>{collection.productsCount} products</Badge>
+                    </div>
                   </div>
-                  <Badge variant="secondary" data-testid={`badge-collection-count-${idx}`}>{collection.productsCount} products</Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <p className="text-muted-foreground text-center py-8" data-testid="text-no-collections">
