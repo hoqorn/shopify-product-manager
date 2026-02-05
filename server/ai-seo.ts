@@ -19,7 +19,7 @@ export interface SeoFix {
   productId: string;
   productTitle: string;
   suggestion: string;
-  field: "title" | "description" | "handle";
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
 }
 
 export async function generateTitleFix(product: Product): Promise<string> {
@@ -274,7 +274,7 @@ export async function generateFixForIssue(
 ): Promise<SeoFix | null> {
   try {
     let suggestion = "";
-    let field: "title" | "description" | "handle" = "title";
+    let field: "title" | "description" | "handle" | "imageAlt" | "imageFilename" = "title";
 
     switch (issue.issueType) {
       case "title_missing":
@@ -287,7 +287,8 @@ export async function generateFixForIssue(
 
       case "description_missing":
       case "description_too_short":
-        suggestion = await generateDescriptionFix(product);
+      case "description_very_long":
+        suggestion = await generateKeywordOptimizedDescription(product);
         field = "description";
         break;
 
@@ -304,7 +305,7 @@ export async function generateFixForIssue(
       case "image_alt_too_short":
       case "image_alt_generic":
         suggestion = await generateImageAltFix(product);
-        field = "imageAlt" as any;
+        field = "imageAlt";
         break;
 
       default:
@@ -338,6 +339,7 @@ export async function generateBulkFixes(
     "duplicate_title",
     "description_missing",
     "description_too_short",
+    "description_very_long",
     "handle_missing",
     "handle_not_seo_friendly",
     "handle_too_long",
