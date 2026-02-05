@@ -456,17 +456,27 @@ export async function categorizeProducts(products: Product[]): Promise<CategoryS
     vendor: p.vendor || "",
   }));
 
-  const systemPrompt = `You are an e-commerce category expert. Analyze products and group them into logical categories.
+  const systemPrompt = `You are an e-commerce category expert. Analyze products and create a hierarchical category structure.
 
 RULES:
-- Create 3-8 meaningful categories based on product similarities
-- Category names should be clear and customer-friendly (e.g., "Summer Dresses", "Kitchen Appliances")
-- Each product should belong to exactly one category
-- Group by product type, style, use case, or characteristics
-- If products are very different, create a "General" or "Other" category
+- Create a multi-tier category hierarchy using " > " as separator (e.g., "Electronics > Power Banks", "Electronics > Kitchen Appliances")
+- Use 2-3 levels of hierarchy where appropriate
+- Top-level categories should be broad (e.g., "Electronics", "Clothing", "Home & Garden", "Sports & Outdoors")
+- Sub-categories should be specific product types or use cases
+- Each product should belong to exactly one category (the most specific one)
+- Create 5-15 meaningful categories total
+- Products that fit a subcategory should be in the subcategory, not the parent
+
+HIERARCHY EXAMPLES:
+- Electronics > Power Banks
+- Electronics > Kitchen Appliances
+- Electronics > Audio > Headphones
+- Clothing > Women > Dresses
+- Home & Garden > Kitchen > Cookware
+- Sports & Outdoors > Fitness Equipment
 
 Return as JSON array:
-[{"name": "Category Name", "productIds": ["id1", "id2"], "confidence": 0.9}]
+[{"name": "Parent > Subcategory > Specific", "productIds": ["id1", "id2"], "confidence": 0.9}]
 
 confidence is 0-1 indicating how well products fit the category.
 Only return the JSON array, nothing else.`;
