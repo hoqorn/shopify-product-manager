@@ -45,11 +45,15 @@ const menuItems: MenuItem[] = [
   },
   {
     title: "SEO",
-    url: "/seo",
+    url: "/seo-tools",
     icon: Search,
     subItems: [
-      { title: "SEO Audit", url: "/seo" },
-      { title: "SEO Tools", url: "/seo-tools" },
+      { title: "Audit & Fix", url: "/seo-tools/audit" },
+      { title: "SEO Scores", url: "/seo-tools/scores" },
+      { title: "Keywords", url: "/seo-tools/keywords" },
+      { title: "Images", url: "/seo-tools/images" },
+      { title: "Content Check", url: "/seo-tools/content" },
+      { title: "Export", url: "/seo-tools/export" },
     ],
   },
   {
