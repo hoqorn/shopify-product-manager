@@ -248,19 +248,27 @@ export default function SeoAuditPage() {
     );
   }
 
-  const issueTypes = issues
-    ? Array.from(new Set(issues.map((i) => i.issueType)))
+  const unresolvedIssues = issues?.filter((issue) => !issue.isResolved) || [];
+
+  const liveStats = {
+    totalProducts: audit?.totalProducts || 0,
+    criticalCount: unresolvedIssues.filter((i) => i.severity === "critical").length,
+    warningCount: unresolvedIssues.filter((i) => i.severity === "warning").length,
+    infoCount: unresolvedIssues.filter((i) => i.severity === "info").length,
+  };
+
+  const issueTypes = unresolvedIssues.length > 0
+    ? Array.from(new Set(unresolvedIssues.map((i) => i.issueType)))
     : [];
 
-  const filteredIssues = issues?.filter((issue) => {
+  const filteredIssues = unresolvedIssues.filter((issue) => {
     const matchesSearch =
       issue.resourceTitle?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       issue.message.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesSeverity =
       severityFilter === "all" || issue.severity === severityFilter;
     const matchesType = typeFilter === "all" || issue.issueType === typeFilter;
-    const notResolved = !issue.isResolved;
-    return matchesSearch && matchesSeverity && matchesType && notResolved;
+    return matchesSearch && matchesSeverity && matchesType;
   });
 
   const getSeverityIcon = (severity: string) => {
@@ -337,14 +345,14 @@ export default function SeoAuditPage() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Products Analyzed</CardDescription>
-              <CardTitle className="text-2xl">{audit.totalProducts}</CardTitle>
+              <CardTitle className="text-2xl">{liveStats.totalProducts}</CardTitle>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Critical Issues</CardDescription>
               <CardTitle className="text-2xl text-destructive">
-                {audit.criticalCount}
+                {liveStats.criticalCount}
               </CardTitle>
             </CardHeader>
           </Card>
@@ -352,7 +360,7 @@ export default function SeoAuditPage() {
             <CardHeader className="pb-2">
               <CardDescription>Warnings</CardDescription>
               <CardTitle className="text-2xl text-yellow-500">
-                {audit.warningCount}
+                {liveStats.warningCount}
               </CardTitle>
             </CardHeader>
           </Card>
@@ -360,7 +368,7 @@ export default function SeoAuditPage() {
             <CardHeader className="pb-2">
               <CardDescription>Info</CardDescription>
               <CardTitle className="text-2xl text-blue-500">
-                {audit.infoCount}
+                {liveStats.infoCount}
               </CardTitle>
             </CardHeader>
           </Card>
