@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   BarChart3, Search, FileText, Image, Clock, Link2, Download, AlertTriangle,
   CheckCircle, XCircle, Copy, ChevronDown, ChevronUp, TrendingUp, Shield,
-  Type, Globe, RefreshCw, GitBranch, ArrowRight, Layers,
+  Type, Globe, RefreshCw, GitBranch, ArrowRight, Layers, Wand2,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,6 +57,17 @@ function ScoreBar({ score, label }: { score: number; label: string }) {
   );
 }
 
+function ErrorState({ message }: { message: string }) {
+  return (
+    <Card>
+      <CardContent className="p-6 text-center">
+        <AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" />
+        <p className="text-sm text-muted-foreground">{message}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function ScoresTab() {
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState<string>("all");
@@ -80,6 +91,19 @@ function ScoresTab() {
       return true;
     });
   }, [data?.scores, gradeFilter, search]);
+
+  const topIssues = useMemo(() => {
+    if (!data?.scores) return [];
+    const issueCounts: Record<string, number> = {};
+    data.scores.forEach(s => {
+      s.issues.forEach(issue => {
+        issueCounts[issue] = (issueCounts[issue] || 0) + 1;
+      });
+    });
+    return Object.entries(issueCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+  }, [data?.scores]);
 
   const toggleExpand = (id: string) => {
     setExpanded(prev => {
@@ -122,6 +146,26 @@ function ScoresTab() {
           </Card>
         ))}
       </div>
+
+      {topIssues.length > 0 && (
+        <Card data-testid="text-top-issues">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4" /> Top Issues
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {topIssues.map(([issue, count]) => (
+                <div key={issue} className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-sm">{issue}</span>
+                  <Badge variant="outline" className="text-xs">{count} product{count !== 1 ? "s" : ""}</Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 min-w-[200px]">
@@ -199,109 +243,173 @@ function ScoresTab() {
 }
 
 function KeywordsTab() {
+  const { toast } = useToast();
   const [search, setSearch] = useState("");
+  const [sortOrder, setSortOrder] = useState<string>("worst");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const { data, isLoading, isError } = useQuery<Array<{
-    productId: string; title: string; wordCount: number;
-    keywords: Array<{ word: string; count: number; density: number; inTitle: boolean; inDescription: boolean; inHandle: boolean }>;
-    titleKeywords: string[]; topKeywords: string[]; missingFromTitle: string[]; keywordStuffing: string[];
-  }>>({ queryKey: ["/api/seo-tools/keywords"] });
+  const { data, isLoading, isError } = useQuery<{
+    products: Array<{
+      productId: string; title: string; handle: string | null; wordCount: number;
+      keywords: Array<{ word: string; count: number; density: number; inTitle: boolean; inDescription: boolean; inHandle: boolean }>;
+      titleKeywords: string[]; topKeywords: string[]; missingFromTitle: string[]; keywordStuffing: string[];
+      suggestedTitle: string | null; keywordScore: number;
+    }>;
+    summary: { totalProducts: number; avgKeywordScore: number; withStuffing: number; missingTitleKeywords: number; noDescription: number; avgWordCount: number };
+  }>({ queryKey: ["/api/seo-tools/keywords"] });
 
   const filtered = useMemo(() => {
-    if (!data) return [];
-    return data.filter(k => !search || k.title.toLowerCase().includes(search.toLowerCase()));
-  }, [data, search]);
+    if (!data?.products) return [];
+    let items = data.products.filter(k => !search || k.title.toLowerCase().includes(search.toLowerCase()));
+    items = [...items].sort((a, b) => sortOrder === "best" ? b.keywordScore - a.keywordScore : a.keywordScore - b.keywordScore);
+    return items;
+  }, [data?.products, search, sortOrder]);
 
   const toggleExpand = (id: string) => {
     setExpanded(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   };
 
+  const copyTitle = (title: string, productId: string) => {
+    navigator.clipboard.writeText(title);
+    toast({ title: "Copied", description: "Suggested title copied to clipboard" });
+  };
+
   if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
   if (isError) return <Card><CardContent className="p-6 text-center"><AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" /><p className="text-sm text-muted-foreground">Failed to load keyword data.</p></CardContent></Card>;
 
+  const summary = data?.summary;
+  const kwScoreColor = (summary?.avgKeywordScore || 0) >= 70 ? "text-green-600 dark:text-green-400" : (summary?.avgKeywordScore || 0) >= 40 ? "text-yellow-600 dark:text-yellow-400" : "text-red-600 dark:text-red-400";
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-3">
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Products Analyzed</div><div className="text-2xl font-bold mt-1" data-testid="text-keyword-count">{filtered.length}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Keyword Stuffing</div><div className="text-2xl font-bold mt-1 text-destructive">{filtered.filter(k => k.keywordStuffing.length > 0).length}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Missing Title Keywords</div><div className="text-2xl font-bold mt-1 text-yellow-600 dark:text-yellow-400">{filtered.filter(k => k.missingFromTitle.length > 0).length}</div></CardContent></Card>
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Avg Keyword Score</div>
+            <div className={`text-2xl font-bold mt-1 ${kwScoreColor}`} data-testid="text-avg-kw-score">{summary?.avgKeywordScore || 0}</div>
+            <Progress value={summary?.avgKeywordScore || 0} className="mt-2 h-1.5" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Products Analyzed</div>
+            <div className="text-2xl font-bold mt-1" data-testid="text-keyword-count">{summary?.totalProducts || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Keyword Stuffing</div>
+            <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">{summary?.withStuffing || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Missing Title Keywords</div>
+            <div className="text-2xl font-bold mt-1 text-yellow-600 dark:text-yellow-400">{summary?.missingTitleKeywords || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Avg Word Count</div>
+            <div className="text-2xl font-bold mt-1">{summary?.avgWordCount || 0}</div>
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-keywords" />
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-keywords" />
+        </div>
+        <Select value={sortOrder} onValueChange={setSortOrder}>
+          <SelectTrigger className="w-[180px]" data-testid="select-keyword-sort">
+            <SelectValue placeholder="Sort by score" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="worst">Worst Score First</SelectItem>
+            <SelectItem value="best">Best Score First</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-2">
-        {filtered.slice(0, 50).map(item => (
-          <Card key={item.productId}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h4 className="font-medium text-sm truncate flex-1">{item.title}</h4>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">{item.wordCount} words</span>
-                  {item.keywordStuffing.length > 0 && <Badge variant="destructive" className="text-xs">Stuffing</Badge>}
-                  <Button variant="ghost" size="icon" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`}>
-                    {expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                  </Button>
-                </div>
-              </div>
-              {expanded.has(item.productId) && (
-                <div className="mt-3 space-y-3">
-                  <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
-                    <div>
-                      <div className="text-xs font-medium mb-1">Top Keywords</div>
-                      <div className="space-y-1">
-                        {item.keywords.slice(0, 8).map(kw => (
-                          <div key={kw.word} className="flex items-center justify-between text-xs">
-                            <span className="flex items-center gap-1">
-                              <span className="font-mono">{kw.word}</span>
-                              {kw.inTitle && <Badge variant="secondary" className="text-[10px] h-4 px-1">title</Badge>}
-                              {kw.inHandle && <Badge variant="secondary" className="text-[10px] h-4 px-1">url</Badge>}
-                            </span>
-                            <span className="text-muted-foreground">{kw.count}x ({kw.density}%)</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      {item.missingFromTitle.length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium mb-1 text-yellow-600 dark:text-yellow-400">Missing from Title</div>
-                          <div className="flex flex-wrap gap-1">
-                            {item.missingFromTitle.map(w => <Badge key={w} variant="outline" className="text-xs">{w}</Badge>)}
-                          </div>
-                        </div>
-                      )}
-                      {item.keywordStuffing.length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium mb-1 text-destructive">Over-used Keywords (&gt;3%)</div>
-                          <div className="flex flex-wrap gap-1">
-                            {item.keywordStuffing.map(w => <Badge key={w} variant="destructive" className="text-xs">{w}</Badge>)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+        {filtered.slice(0, 50).map(item => {
+          const scoreColor = item.keywordScore >= 70 ? "text-green-600 dark:text-green-400" : item.keywordScore >= 40 ? "text-yellow-600 dark:text-yellow-400" : "text-red-600 dark:text-red-400";
+          const barColor = item.keywordScore >= 70 ? "bg-green-500" : item.keywordScore >= 40 ? "bg-yellow-500" : "bg-red-500";
+          return (
+            <Card key={item.productId}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h4 className="font-medium text-sm truncate flex-1">{item.title}</h4>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-sm font-bold ${scoreColor}`}>{item.keywordScore}</span>
+                    <span className="text-xs text-muted-foreground">{item.wordCount} words</span>
+                    {item.keywordStuffing.length > 0 && <Badge variant="destructive" className="text-xs">Stuffing</Badge>}
+                    <Button variant="ghost" size="icon" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`}>
+                      {expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                    </Button>
                   </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
-        ))}
+                <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden">
+                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${item.keywordScore}%` }} />
+                </div>
+                {expanded.has(item.productId) && (
+                  <div className="mt-3 space-y-3">
+                    {item.suggestedTitle && (
+                      <div className="flex items-start gap-2 bg-muted/50 dark:bg-muted/30 rounded-md p-3">
+                        <Wand2 className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-xs font-medium text-muted-foreground mb-1">Suggested Title</div>
+                          <div className="text-sm">{item.suggestedTitle}</div>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => copyTitle(item.suggestedTitle!, item.productId)} data-testid={`button-copy-title-${item.productId}`}>
+                          <Copy className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    )}
+                    <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
+                      <div>
+                        <div className="text-xs font-medium mb-1">Top Keywords</div>
+                        <div className="space-y-1">
+                          {item.keywords.slice(0, 8).map(kw => (
+                            <div key={kw.word} className="flex items-center justify-between text-xs">
+                              <span className="flex items-center gap-1">
+                                <span className="font-mono">{kw.word}</span>
+                                {kw.inTitle && <Badge variant="secondary" className="text-[10px]">title</Badge>}
+                                {kw.inHandle && <Badge variant="secondary" className="text-[10px]">url</Badge>}
+                              </span>
+                              <span className="text-muted-foreground">{kw.count}x ({kw.density}%)</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        {item.missingFromTitle.length > 0 && (
+                          <div>
+                            <div className="text-xs font-medium mb-1 text-yellow-600 dark:text-yellow-400">Missing from Title</div>
+                            <div className="flex flex-wrap gap-1">
+                              {item.missingFromTitle.map(w => <Badge key={w} variant="outline" className="text-xs">{w}</Badge>)}
+                            </div>
+                          </div>
+                        )}
+                        {item.keywordStuffing.length > 0 && (
+                          <div>
+                            <div className="text-xs font-medium mb-1 text-destructive">Over-used Keywords (&gt;3%)</div>
+                            <div className="flex flex-wrap gap-1">
+                              {item.keywordStuffing.map(w => <Badge key={w} variant="destructive" className="text-xs">{w}</Badge>)}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
     </div>
-  );
-}
-
-function ErrorState({ message }: { message: string }) {
-  return (
-    <Card>
-      <CardContent className="p-6 text-center">
-        <AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" />
-        <p className="text-sm text-muted-foreground">{message}</p>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -342,6 +450,10 @@ function ContentCheckTab() {
                       </div>
                     ))}
                   </div>
+                  <div className="flex items-start gap-1.5 mt-3 text-xs text-muted-foreground">
+                    <Wand2 className="w-3 h-3 mt-0.5 shrink-0" />
+                    <span>Rewrite descriptions to be unique for each product</span>
+                  </div>
                 </CardContent>
               </Card>
             ))}
@@ -355,12 +467,18 @@ function ContentCheckTab() {
           <div className="space-y-1">
             {data!.thinContent.map(item => (
               <Card key={item.productId}>
-                <CardContent className="p-3 flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <div className="font-medium text-sm">{item.title}</div>
-                    <div className="text-xs text-muted-foreground">{item.reason}</div>
+                <CardContent className="p-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="font-medium text-sm">{item.title}</div>
+                      <div className="text-xs text-muted-foreground">{item.reason}</div>
+                    </div>
+                    <Badge variant="outline" className="text-xs">{item.wordCount} words</Badge>
                   </div>
-                  <Badge variant="outline" className="text-xs">{item.wordCount} words</Badge>
+                  <div className="flex items-start gap-1.5 mt-2 text-xs text-muted-foreground">
+                    <Wand2 className="w-3 h-3 mt-0.5 shrink-0" />
+                    <span>Aim for 50+ words with product details, features, and benefits</span>
+                  </div>
                 </CardContent>
               </Card>
             ))}
@@ -380,6 +498,10 @@ function ContentCheckTab() {
                     {item.urls.map((url, i) => (
                       <Badge key={i} variant="destructive" className="text-xs font-mono break-all">{url.substring(0, 60)}...</Badge>
                     ))}
+                  </div>
+                  <div className="flex items-start gap-1.5 mt-2 text-xs text-yellow-600 dark:text-yellow-400">
+                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+                    <span>Remove supplier URLs before publishing</span>
                   </div>
                 </CardContent>
               </Card>
@@ -485,21 +607,35 @@ function StructuredDataTab() {
 }
 
 function ImagesTab() {
+  const { toast } = useToast();
   const [search, setSearch] = useState("");
+  const [issueFilter, setIssueFilter] = useState<string>("all");
 
   const { data, isLoading, isError } = useQuery<{
     results: Array<{
       productId: string; title: string; imageUrl: string | null; altText: string | null;
       score: number; issues: string[]; recommendations: string[];
       hasImage: boolean; altTextLength: number; filenameOptimized: boolean;
+      suggestedAltText: string | null; suggestedFilename: string | null;
     }>;
     summary: { totalImages: number; missingImages: number; missingAltText: number; averageScore: number };
   }>({ queryKey: ["/api/seo-tools/image-audit"] });
 
   const filtered = useMemo(() => {
     if (!data?.results) return [];
-    return data.results.filter(r => !search || r.title.toLowerCase().includes(search.toLowerCase()));
-  }, [data?.results, search]);
+    return data.results.filter(r => {
+      if (search && !r.title.toLowerCase().includes(search.toLowerCase())) return false;
+      if (issueFilter === "missing-image" && r.hasImage) return false;
+      if (issueFilter === "missing-alt" && r.altTextLength > 0) return false;
+      if (issueFilter === "bad-filename" && r.filenameOptimized) return false;
+      return true;
+    });
+  }, [data?.results, search, issueFilter]);
+
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast({ title: "Copied", description: `${label} copied to clipboard` });
+  };
 
   if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
   if (isError) return <ErrorState message="Failed to load image audit data." />;
@@ -515,9 +651,22 @@ function ImagesTab() {
         <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Missing Alt Text</div><div className="text-2xl font-bold mt-1 text-yellow-600">{summary?.missingAltText || 0}</div></CardContent></Card>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-images" />
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-images" />
+        </div>
+        <Select value={issueFilter} onValueChange={setIssueFilter}>
+          <SelectTrigger className="w-[180px]" data-testid="select-image-filter">
+            <SelectValue placeholder="All Issues" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Products</SelectItem>
+            <SelectItem value="missing-image">Missing Image</SelectItem>
+            <SelectItem value="missing-alt">Missing Alt Text</SelectItem>
+            <SelectItem value="bad-filename">Bad Filename</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div className="space-y-2">
@@ -552,6 +701,30 @@ function ImagesTab() {
                       ))}
                     </div>
                   )}
+                  {item.suggestedAltText && (
+                    <div className="flex items-start gap-2 mt-2 bg-muted/50 dark:bg-muted/30 rounded-md p-2">
+                      <Wand2 className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[10px] font-medium text-muted-foreground">Suggested Alt Text</div>
+                        <div className="text-xs mt-0.5">{item.suggestedAltText}</div>
+                      </div>
+                      <Button variant="ghost" size="icon" onClick={() => copyText(item.suggestedAltText!, "Suggested alt text")} data-testid={`button-copy-alt-${item.productId}`}>
+                        <Copy className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
+                  {item.suggestedFilename && (
+                    <div className="flex items-start gap-2 mt-1.5 bg-muted/50 dark:bg-muted/30 rounded-md p-2">
+                      <Wand2 className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[10px] font-medium text-muted-foreground">Suggested Filename</div>
+                        <div className="text-xs font-mono mt-0.5">{item.suggestedFilename}</div>
+                      </div>
+                      <Button variant="ghost" size="icon" onClick={() => copyText(item.suggestedFilename!, "Suggested filename")} data-testid={`button-copy-filename-${item.productId}`}>
+                        <Copy className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>
@@ -571,6 +744,19 @@ function StaleContentTab() {
     freshCount: number; staleCount: number; averageAge: number;
   }>({ queryKey: ["/api/seo-tools/stale-content"] });
 
+  const severityCounts = useMemo(() => {
+    if (!data?.staleProducts) return { critical: 0, warning: 0, info: 0 };
+    return data.staleProducts.reduce(
+      (acc, p) => {
+        if (p.severity === "critical") acc.critical++;
+        else if (p.severity === "warning") acc.warning++;
+        else acc.info++;
+        return acc;
+      },
+      { critical: 0, warning: 0, info: 0 }
+    );
+  }, [data?.staleProducts]);
+
   if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
   if (isError) return <ErrorState message="Failed to load freshness data." />;
 
@@ -582,8 +768,44 @@ function StaleContentTab() {
         <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Average Age</div><div className="text-2xl font-bold mt-1">{data?.averageAge || 0}</div><div className="text-xs text-muted-foreground">days since update</div></CardContent></Card>
       </div>
 
+      {(data?.staleCount || 0) > 0 && (
+        <div className="grid gap-3 grid-cols-3">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                <span className="text-sm text-muted-foreground">Critical</span>
+              </div>
+              <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">{severityCounts.critical}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-yellow-500 shrink-0" />
+                <span className="text-sm text-muted-foreground">Warning</span>
+              </div>
+              <div className="text-2xl font-bold mt-1 text-yellow-600 dark:text-yellow-400">{severityCounts.warning}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
+                <span className="text-sm text-muted-foreground">Info</span>
+              </div>
+              <div className="text-2xl font-bold mt-1 text-blue-600 dark:text-blue-400">{severityCounts.info}</div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {(data?.staleProducts.length || 0) > 0 ? (
         <div className="space-y-2">
+          <div className="flex items-start gap-1.5 text-xs text-muted-foreground mb-2">
+            <RefreshCw className="w-3 h-3 mt-0.5 shrink-0" />
+            <span>Re-sync your products to update content freshness</span>
+          </div>
           {data!.staleProducts.slice(0, 50).map(item => (
             <Card key={item.productId}>
               <CardContent className="p-3 flex items-center justify-between gap-2 flex-wrap">
@@ -619,6 +841,7 @@ function StaleContentTab() {
 }
 
 function LinksTab() {
+  const { toast } = useToast();
   const { data, isLoading, isError } = useQuery<{
     results: Array<{
       productId: string; title: string;
@@ -627,6 +850,11 @@ function LinksTab() {
     }>;
     summary: { productsWithLinks: number; totalExternalLinks: number; supplierLinks: number; missingNofollow: number };
   }>({ queryKey: ["/api/seo-tools/link-audit"] });
+
+  const copySnippet = () => {
+    navigator.clipboard.writeText('rel="nofollow noopener"');
+    toast({ title: "Copied", description: 'rel="nofollow noopener" copied to clipboard' });
+  };
 
   if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
   if (isError) return <ErrorState message="Failed to load link audit data." />;
@@ -656,11 +884,21 @@ function LinksTab() {
                 ))}
                 <div className="flex flex-wrap gap-1 mt-2">
                   {item.externalLinks.map((link, i) => (
-                    <Badge key={i} variant={link.isSupplierUrl ? "destructive" : "outline"} className="text-xs">
-                      {link.domain}
-                      {link.hasNofollow && " [nofollow]"}
-                      {link.hasSponsored && " [sponsored]"}
-                    </Badge>
+                    <div key={i} className="space-y-1">
+                      <Badge variant={link.isSupplierUrl ? "destructive" : "outline"} className="text-xs">
+                        {link.domain}
+                        {link.hasNofollow && " [nofollow]"}
+                        {link.hasSponsored && " [sponsored]"}
+                      </Badge>
+                      {!link.hasNofollow && (
+                        <div className="flex items-center gap-1">
+                          <code className="text-[10px] bg-muted px-1.5 py-0.5 rounded font-mono">rel="nofollow noopener"</code>
+                          <Button variant="ghost" size="icon" onClick={copySnippet} data-testid={`button-copy-nofollow-${item.productId}-${i}`}>
+                            <Copy className="w-3 h-3" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   ))}
                 </div>
               </CardContent>

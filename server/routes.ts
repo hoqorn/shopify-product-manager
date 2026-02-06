@@ -1574,7 +1574,18 @@ export async function registerRoutes(
       if (!shop) return res.status(400).json({ error: "No shop connected" });
       const products = await storage.getProducts(shop.id);
       const analysis = analyzeKeywordDensity(products);
-      res.json(analysis);
+      const avgScore = analysis.length > 0 ? Math.round(analysis.reduce((s, a) => s + a.keywordScore, 0) / analysis.length) : 0;
+      res.json({
+        products: analysis.sort((a, b) => a.keywordScore - b.keywordScore),
+        summary: {
+          totalProducts: analysis.length,
+          avgKeywordScore: avgScore,
+          withStuffing: analysis.filter(a => a.keywordStuffing.length > 0).length,
+          missingTitleKeywords: analysis.filter(a => a.missingFromTitle.length > 0).length,
+          noDescription: analysis.filter(a => a.wordCount === 0).length,
+          avgWordCount: analysis.length > 0 ? Math.round(analysis.reduce((s, a) => s + a.wordCount, 0) / analysis.length) : 0,
+        },
+      });
     } catch (error) {
       console.error("Error analyzing keywords:", error);
       res.status(500).json({ error: "Failed to analyze keywords" });

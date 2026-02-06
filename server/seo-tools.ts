@@ -21,6 +21,7 @@ export interface ProductSeoScore {
 export interface KeywordAnalysis {
   productId: string;
   title: string;
+  handle: string | null;
   keywords: Array<{
     word: string;
     count: number;
@@ -34,6 +35,8 @@ export interface KeywordAnalysis {
   missingFromTitle: string[];
   keywordStuffing: string[];
   wordCount: number;
+  suggestedTitle: string | null;
+  keywordScore: number;
 }
 
 export interface DuplicateContentResult {
@@ -77,6 +80,8 @@ export interface ImageAuditResult {
   hasImage: boolean;
   altTextLength: number;
   filenameOptimized: boolean;
+  suggestedAltText: string | null;
+  suggestedFilename: string | null;
 }
 
 export interface StaleContentResult {
@@ -417,15 +422,33 @@ export function analyzeKeywordDensity(products: Product[]): KeywordAnalysis[] {
     const missingFromTitle = topKeywords.filter(k => !titleWords.includes(k));
     const keywordStuffing = keywords.filter(k => k.density > 3).map(k => k.word);
 
+    let suggestedTitle: string | null = null;
+    if (missingFromTitle.length > 0 && product.title) {
+      const toAdd = missingFromTitle.slice(0, 2).map(w => w.charAt(0).toUpperCase() + w.slice(1));
+      suggestedTitle = `${product.title} - ${toAdd.join(" ")}`;
+      if (suggestedTitle.length > 70) suggestedTitle = `${product.title} ${toAdd[0]}`;
+    }
+
+    let keywordScore = 0;
+    if (wordCount > 0) keywordScore += 20;
+    if (wordCount >= 50) keywordScore += 15;
+    if (keywordStuffing.length === 0) keywordScore += 20;
+    if (missingFromTitle.length === 0) keywordScore += 25;
+    const titleInDesc = titleWords.filter(w => keywords.some(k => k.word === w)).length;
+    if (titleWords.length > 0 && titleInDesc / titleWords.length >= 0.5) keywordScore += 20;
+
     return {
       productId: product.id,
       title: product.title,
+      handle: product.handle,
       keywords,
       titleKeywords: titleWords,
       topKeywords,
       missingFromTitle,
       keywordStuffing,
       wordCount,
+      suggestedTitle,
+      keywordScore: Math.min(100, keywordScore),
     };
   });
 }
@@ -601,6 +624,7 @@ export function auditImages(products: Product[]): ImageAuditResult[] {
         productId: product.id, title: product.title, imageUrl: null,
         altText: null, score: 0, issues, recommendations,
         hasImage: false, altTextLength: 0, filenameOptimized: false,
+        suggestedAltText: null, suggestedFilename: null,
       };
     }
     score += 25;
@@ -645,10 +669,21 @@ export function auditImages(products: Product[]): ImageAuditResult[] {
       recommendations.push("Include product keywords in alt text");
     }
 
+    const vendor = product.vendor ? ` by ${product.vendor}` : "";
+    const pType = product.productType ? ` ${product.productType}` : "";
+    const suggestedAltText = alt.length < 20
+      ? `${product.title}${pType}${vendor} - Product Image`
+      : null;
+
+    const suggestedFilename = !filenameOptimized
+      ? (product.handle || product.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").substring(0, 50)) + "-product-image"
+      : null;
+
     return {
       productId: product.id, title: product.title, imageUrl: product.imageUrl,
       altText: alt || null, score: Math.min(100, score), issues, recommendations,
       hasImage, altTextLength: alt.length, filenameOptimized,
+      suggestedAltText, suggestedFilename,
     };
   });
 }
