@@ -17,6 +17,7 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
   grok: "x-ai/grok-3-mini-beta",
 };
 
+
 function getAiClient(settings?: AiProviderSettings): AiClient {
   const provider = settings?.provider || defaultAiProvider.provider;
   const model = settings?.model || DEFAULT_MODELS[provider];
