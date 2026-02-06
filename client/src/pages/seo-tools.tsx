@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLocation } from "wouter";
 import type { Shop } from "@shared/schema";
 
 type TabId = "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
@@ -1178,6 +1179,7 @@ function ExportTab() {
 
 export default function SeoToolsPage() {
   const [activeTab, setActiveTab] = useState<TabId>("scores");
+  const [, navigate] = useLocation();
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({ queryKey: ["/api/shop"] });
 
@@ -1224,10 +1226,32 @@ export default function SeoToolsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold" data-testid="text-seo-tools-heading">SEO Tools</h1>
-        <p className="text-muted-foreground">Advanced SEO analysis for ecommerce, dropshipping, and affiliate stores</p>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="text-seo-tools-heading">SEO Tools</h1>
+          <p className="text-muted-foreground">Advanced SEO analysis for ecommerce, dropshipping, and affiliate stores</p>
+        </div>
+        <Button onClick={() => navigate("/seo")} data-testid="button-fix-all-ai">
+          <Wand2 className="w-4 h-4 mr-2" />
+          Fix All with AI
+        </Button>
       </div>
+
+      <Card className="border-primary/30 bg-primary/5">
+        <CardContent className="p-4 flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <Wand2 className="w-5 h-5 text-primary shrink-0" />
+            <div>
+              <p className="text-sm font-medium">AI Bulk Fix Available</p>
+              <p className="text-xs text-muted-foreground">Automatically fix SEO issues across all your products using AI - titles, descriptions, handles, and image alt text</p>
+            </div>
+          </div>
+          <Button size="sm" onClick={() => navigate("/seo")} data-testid="button-go-to-bulk-fix">
+            Go to AI Bulk Fix
+            <ArrowRight className="w-4 h-4 ml-1.5" />
+          </Button>
+        </CardContent>
+      </Card>
 
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {tabs.map(tab => {
