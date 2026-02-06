@@ -1,0 +1,611 @@
+import OpenAI from "openai";
+import { GoogleGenAI } from "@google/genai";
+import { Product, SeoIssue } from "@shared/schema";
+import { AiProvider, AiProviderSettings, defaultAiProvider } from "@shared/settings-defaults";
+
+interface AiClient {
+  provider: AiProvider;
+  openai?: OpenAI;
+  gemini?: GoogleGenAI;
+  model: string;
+}
+
+const DEFAULT_MODELS: Record<AiProvider, string> = {
+  default: "gpt-4o-mini",
+  openai: "gpt-4o-mini",
+  gemini: "gemini-2.5-flash",
+  grok: "x-ai/grok-3-mini-beta",
+};
+
+function getAiClient(settings?: AiProviderSettings): AiClient {
+  const provider = settings?.provider || defaultAiProvider.provider;
+  const model = settings?.model || DEFAULT_MODELS[provider];
+
+  switch (provider) {
+    case "gemini":
+      if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        throw new Error("Gemini API key is not configured");
+      }
+      return {
+        provider,
+        gemini: new GoogleGenAI({ apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY }),
+        model,
+      };
+    
+    case "grok":
+      if (!process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
+        throw new Error("OpenRouter API key is not configured for Grok");
+      }
+      return {
+        provider,
+        openai: new OpenAI({
+          apiKey: process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY,
+          baseURL: process.env.AI_INTEGRATIONS_OPENROUTER_BASE_URL,
+        }),
+        model,
+      };
+    
+    case "openai":
+    case "default":
+    default:
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        throw new Error("OpenAI API key is not configured");
+      }
+      return {
+        provider: "openai",
+        openai: new OpenAI({
+          apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+          baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+        }),
+        model,
+      };
+  }
+}
+
+async function generateCompletion(
+  client: AiClient,
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens: number = 100
+): Promise<string> {
+  if (client.gemini) {
+    const response = await client.gemini.models.generateContent({
+      model: client.model,
+      contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
+      config: { maxOutputTokens: maxTokens, temperature: 0.7 },
+    });
+    return response.text?.trim() || "";
+  } else if (client.openai) {
+    const response = await client.openai.chat.completions.create({
+      model: client.model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+      temperature: 0.7,
+    });
+    return response.choices[0]?.message?.content?.trim() || "";
+  }
+  throw new Error("No AI client configured");
+}
+
+let currentAiSettings: AiProviderSettings | undefined;
+
+export function setAiSettings(settings: AiProviderSettings) {
+  currentAiSettings = settings;
+}
+
+export function getAiProviderName(): string {
+  const provider = currentAiSettings?.provider || "default";
+  const names: Record<AiProvider, string> = {
+    default: "OpenAI (Default)",
+    openai: "ChatGPT",
+    gemini: "Google Gemini",
+    grok: "Grok (xAI)",
+  };
+  return names[provider];
+}
+
+export interface SeoFix {
+  issueId: string;
+  issueType: string;
+  productId: string;
+  productTitle: string;
+  suggestion: string;
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
+}
+
+export async function generateTitleFix(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an optimized product title that is:
+- Between 50-60 characters
+- Includes primary keywords
+- Clear and descriptive
+- Compelling for customers
+Only respond with the new title, nothing else.`;
+
+  const userPrompt = `Current product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}
+
+Generate an SEO-optimized title:`;
+
+  const result = await generateCompletion(client, systemPrompt, userPrompt, 100);
+  return result.replace(/^["']|["']$/g, '') || product.title;
+}
+
+export async function generateDescriptionFix(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an optimized meta description that is:
+- Between 140-155 characters
+- Includes a call to action
+- Contains relevant keywords
+- Compelling and informative
+Only respond with the new meta description, nothing else.`;
+
+  const userPrompt = `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current description: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 300)}
+
+Generate an SEO-optimized meta description:`;
+
+  return await generateCompletion(client, systemPrompt, userPrompt, 200);
+}
+
+export async function generateKeywordOptimizedDescription(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  const currentDesc = (product.description || "").replace(/<[^>]*>/g, "");
+  
+  const systemPrompt = `You are a professional e-commerce copywriter and SEO expert. Create a professionally formatted, keyword-optimized product description.
+
+FORMATTING REQUIREMENTS:
+- Use HTML formatting for structure
+- Start with a compelling headline using <h2> tag
+- Use <p> tags for paragraphs
+- Include a <h3>Key Features</h3> section with <ul><li> bullet points
+- Add a <h3>Why Choose This Product?</h3> section with benefits
+- End with a brief <h3>Specifications</h3> if applicable
+
+SEO REQUIREMENTS:
+- Identify 3-5 primary keywords from the product title
+- Achieve 1-2% keyword density naturally throughout
+- Use semantic variations (synonyms, related terms)
+- Include keywords in headings where natural
+- Write 200-350 words total
+
+WRITING STYLE:
+- Professional yet engaging tone
+- Focus on customer benefits
+- Clear, scannable content
+- Persuasive call-to-action phrases
+- No fluff or repetitive content
+
+Only respond with the HTML-formatted description. Do NOT include markdown code fences like \`\`\`html or \`\`\`. Just output the raw HTML directly.`;
+
+  const userPrompt = `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current description context: ${currentDesc.substring(0, 800)}
+
+Generate a professionally formatted, keyword-optimized product description:`;
+
+  let result = await generateCompletion(client, systemPrompt, userPrompt, 1000);
+  result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
+  return result || currentDesc;
+}
+
+export async function generateFieldFix(
+  product: Product,
+  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename",
+  optimizeKeywords: boolean = false
+): Promise<string> {
+  switch (field) {
+    case "title":
+      return generateTitleFix(product);
+    case "description":
+      return optimizeKeywords 
+        ? generateKeywordOptimizedDescription(product)
+        : generateDescriptionFix(product);
+    case "handle":
+      return generateHandleFix(product);
+    case "imageAlt":
+      return generateImageAltFix(product);
+    case "imageFilename":
+      return generateImageFilenameFix(product);
+    default:
+      throw new Error(`Unknown field: ${field}`);
+  }
+}
+
+export async function generateImageAltFix(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate short, keyword-focused image alt text that:
+- Is SHORT: 30-50 characters maximum
+- Contains 2-4 key product keywords
+- Is descriptive but concise (e.g., "Black wireless bluetooth speaker" or "Women's high waist yoga pants")
+- Does NOT start with "Image of" or "Picture of"
+- No filler words, just essential keywords
+Only respond with the alt text, nothing else. No quotes.`;
+
+  const userPrompt = `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+Current alt text: "${product.imageAlt || "None"}"
+
+Generate SEO-optimized alt text for this product's main image:`;
+
+  const result = await generateCompletion(client, systemPrompt, userPrompt, 100);
+  return result.replace(/^["']|["']$/g, '') || product.title;
+}
+
+export async function generateImageFilenameFix(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an SEO-friendly image filename that:
+- Uses only lowercase letters, numbers, and hyphens
+- Is concise but descriptive (under 60 characters, not including extension)
+- Contains relevant keywords from the product
+- Describes what the image shows
+- Uses hyphens to separate words (not underscores or spaces)
+- Does NOT include file extension
+Only respond with the filename, nothing else. No quotes, no extension.`;
+
+  const userPrompt = `Product title: "${product.title}"
+Product type: ${product.productType || "Unknown"}
+Vendor: ${product.vendor || "Unknown"}
+
+Generate an SEO-friendly image filename:`;
+
+  const filename = await generateCompletion(client, systemPrompt, userPrompt, 50);
+  return filename
+    .toLowerCase()
+    .replace(/\.(jpg|jpeg|png|gif|webp)$/i, '')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .substring(0, 60);
+}
+
+export async function generateHandleFix(product: Product): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  
+  const systemPrompt = `You are an SEO expert. Generate an SEO-friendly URL handle/slug that:
+- Uses only lowercase letters, numbers, and hyphens
+- Is concise but descriptive (under 60 characters)
+- Contains relevant keywords
+- Is easy to read and remember
+Only respond with the new handle, nothing else. No slashes or special characters.`;
+
+  const userPrompt = `Product title: "${product.title}"
+Current handle: "${product.handle || ""}"
+Product type: ${product.productType || "Unknown"}
+
+Generate an SEO-friendly URL handle:`;
+
+  const handle = await generateCompletion(client, systemPrompt, userPrompt, 50);
+  return handle.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+}
+
+export async function generateFixForIssue(
+  issue: SeoIssue,
+  product: Product
+): Promise<SeoFix | null> {
+  try {
+    let suggestion = "";
+    let field: "title" | "description" | "handle" | "imageAlt" | "imageFilename" = "title";
+
+    switch (issue.issueType) {
+      case "title_missing":
+      case "title_too_short":
+      case "title_too_long":
+      case "duplicate_title":
+        suggestion = await generateTitleFix(product);
+        field = "title";
+        break;
+
+      case "description_missing":
+      case "description_too_short":
+      case "description_very_long":
+        suggestion = await generateKeywordOptimizedDescription(product);
+        field = "description";
+        break;
+
+      case "handle_missing":
+      case "handle_not_seo_friendly":
+      case "handle_too_long":
+      case "handle_numeric_only":
+      case "duplicate_handle":
+        suggestion = await generateHandleFix(product);
+        field = "handle";
+        break;
+
+      case "image_alt_missing":
+      case "image_alt_too_short":
+      case "image_alt_generic":
+        suggestion = await generateImageAltFix(product);
+        field = "imageAlt";
+        break;
+
+      default:
+        return null;
+    }
+
+    return {
+      issueId: issue.id,
+      issueType: issue.issueType,
+      productId: product.id,
+      productTitle: product.title,
+      suggestion,
+      field,
+    };
+  } catch (error) {
+    console.error(`Error generating fix for issue ${issue.id}:`, error);
+    return null;
+  }
+}
+
+export async function generateBulkFixes(
+  issues: SeoIssue[],
+  products: Map<string, Product>,
+  onProgress?: (current: number, total: number, fix: SeoFix | null) => void
+): Promise<SeoFix[]> {
+  const fixes: SeoFix[] = [];
+  const fixableTypes = [
+    "title_missing",
+    "title_too_short",
+    "title_too_long",
+    "duplicate_title",
+    "description_missing",
+    "description_too_short",
+    "description_very_long",
+    "handle_missing",
+    "handle_not_seo_friendly",
+    "handle_too_long",
+    "handle_numeric_only",
+    "duplicate_handle",
+    "image_alt_missing",
+    "image_alt_too_short",
+    "image_alt_generic",
+  ];
+
+  const fixableIssues = issues.filter(
+    (issue) => fixableTypes.includes(issue.issueType) && issue.productId
+  );
+
+  for (let i = 0; i < fixableIssues.length; i++) {
+    const issue = fixableIssues[i];
+    const product = products.get(issue.productId!);
+
+    if (!product) {
+      onProgress?.(i + 1, fixableIssues.length, null);
+      continue;
+    }
+
+    const fix = await generateFixForIssue(issue, product);
+    if (fix) {
+      fixes.push(fix);
+    }
+    onProgress?.(i + 1, fixableIssues.length, fix);
+
+    // Small delay to avoid rate limiting
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+
+  return fixes;
+}
+
+export interface FAQ {
+  question: string;
+  answer: string;
+}
+
+export async function generateProductFAQs(product: Product): Promise<FAQ[]> {
+  const client = getAiClient(currentAiSettings);
+  const cleanDescription = (product.description || "").replace(/<[^>]*>/g, "").substring(0, 500);
+  
+  const systemPrompt = `You are a helpful e-commerce assistant. Generate 3 concise FAQs for a product that customers commonly ask.
+
+RULES:
+- Generate exactly 3 FAQs
+- Questions should be short (under 60 characters)
+- Answers should be helpful and concise (1-2 sentences, under 150 characters)
+- Focus on: shipping, sizing/compatibility, care/usage, returns, or product features
+- Use information from the product details provided
+
+Return as JSON array: [{"question": "...", "answer": "..."}]
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Product: "${product.title}"
+Type: ${product.productType || "General"}
+Vendor: ${product.vendor || "Unknown"}
+Price: $${product.price || "N/A"}
+Description: ${cleanDescription}
+
+Generate 3 helpful FAQs:`;
+
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 500);
+  try {
+    const faqs = JSON.parse(content || "[]");
+    return Array.isArray(faqs) ? faqs.slice(0, 4) : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface CategorySuggestion {
+  name: string;
+  handle: string;
+  description: string;
+  tier: number;
+  parentCategory: string | null;
+  productIds: string[];
+  productTitles: string[];
+  confidence: number;
+}
+
+export async function categorizeProducts(products: Product[]): Promise<CategorySuggestion[]> {
+  const client = getAiClient(currentAiSettings);
+  
+  // Prepare product list for AI
+  const productList = products.map(p => ({
+    id: p.id,
+    title: p.title,
+    type: p.productType || "",
+    vendor: p.vendor || "",
+  }));
+
+  const systemPrompt = `You are an SEO and e-commerce category expert. Create a complete hierarchical category structure with SEO-optimized names.
+
+IMPORTANT: Create ALL tier levels separately. If you have "Electronics > Kitchen Appliances", you must also create "Electronics" as a separate tier 1 category.
+
+RULES:
+- Create parent categories (tier 1), subcategories (tier 2), and specific categories (tier 3)
+- Each tier level must be a separate entry in the response
+- Use SEO-friendly names with target keywords (e.g., "Best Power Banks & Chargers", "Premium Kitchen Appliances")
+- Create URL-friendly handles (lowercase, hyphens, no special chars)
+- Write compelling SEO descriptions (50-160 chars) with keywords
+- Products should only be in the most specific (leaf) category
+- Parent categories can have empty productIds if all products are in subcategories
+
+TIER STRUCTURE:
+- Tier 1 (Parent): "Electronics" - broad categories
+- Tier 2 (Sub): "Electronics > Power Banks" - specific types
+- Tier 3 (Specific): "Electronics > Audio > Wireless Headphones" - very specific
+
+Return as JSON array with ALL tier levels:
+[
+  {"name": "Electronics", "handle": "electronics", "description": "Shop top electronics, gadgets, and tech accessories", "tier": 1, "parentCategory": null, "productIds": [], "confidence": 0.95},
+  {"name": "Electronics > Power Banks", "handle": "electronics-power-banks", "description": "Portable power banks and chargers for all devices", "tier": 2, "parentCategory": "Electronics", "productIds": ["id1", "id2"], "confidence": 0.9}
+]
+
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Categorize these products:
+${JSON.stringify(productList, null, 2)}
+
+Return categories with product IDs grouped:`;
+
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 2000);
+  
+  try {
+    // Extract JSON from response (handle markdown code blocks)
+    let jsonContent = content;
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    if (jsonMatch) {
+      jsonContent = jsonMatch[1];
+    }
+    
+    const categories = JSON.parse(jsonContent || "[]");
+    if (!Array.isArray(categories)) return [];
+    
+    // Enrich with product titles
+    const productMap = new Map(products.map(p => [p.id, p.title]));
+    
+    return categories.map((cat: any) => {
+      const name = cat.name || "Uncategorized";
+      const defaultHandle = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+      return {
+        name,
+        handle: cat.handle || defaultHandle,
+        description: cat.description || `Shop ${name} products`,
+        tier: typeof cat.tier === "number" ? cat.tier : 1,
+        parentCategory: cat.parentCategory || null,
+        productIds: Array.isArray(cat.productIds) ? cat.productIds : [],
+        productTitles: Array.isArray(cat.productIds) 
+          ? cat.productIds.map((id: string) => productMap.get(id) || "Unknown")
+          : [],
+        confidence: typeof cat.confidence === "number" ? cat.confidence : 0.8,
+      };
+    });
+  } catch (e) {
+    console.error("Failed to parse category response:", e);
+    return [];
+  }
+}
+
+// Generate humanized, unique SEO descriptions for collections in bulk
+export interface CollectionDescription {
+  id: string;
+  title: string;
+  handle: string;
+  currentDescription: string;
+  generatedDescription: string;
+  collectionType: 'custom' | 'smart';
+}
+
+export async function generateCollectionDescriptions(
+  collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }>
+): Promise<CollectionDescription[]> {
+  const client = getAiClient(currentAiSettings);
+  
+  const collectionList = collections.map(c => ({
+    id: c.id,
+    title: c.title,
+    handle: c.handle,
+    currentDescription: c.bodyHtml,
+    productsCount: c.productsCount,
+    collectionType: c.collectionType,
+  }));
+
+  const systemPrompt = `You are an expert SEO copywriter. Generate humanized, unique, and engaging collection descriptions for an e-commerce store.
+
+RULES:
+- Write in a warm, conversational tone that feels human and authentic
+- Each description must be unique - no repetitive patterns or templates
+- Include relevant keywords naturally without keyword stuffing
+- Descriptions should be 100-200 words (HTML formatted)
+- Use proper HTML: <p>, <strong>, <em>, <ul>, <li> tags
+- Highlight benefits, quality, and what makes the collection special
+- Include a subtle call-to-action
+- If the collection already has a description, improve it while keeping the core message
+
+Return as JSON array:
+[{"id": "123", "generatedDescription": "<p>Your amazing description here...</p>"}]
+
+Only return the JSON array, nothing else.`;
+
+  const userPrompt = `Generate unique, humanized SEO descriptions for these collections:
+${JSON.stringify(collectionList, null, 2)}
+
+Return descriptions with collection IDs:`;
+
+  const content = await generateCompletion(client, systemPrompt, userPrompt, 4000);
+  
+  try {
+    let jsonContent = content;
+    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+    if (jsonMatch) {
+      jsonContent = jsonMatch[1];
+    }
+    
+    const generated = JSON.parse(jsonContent || "[]");
+    if (!Array.isArray(generated)) return [];
+    
+    const generatedMap = new Map(generated.map((g: any) => [g.id, g.generatedDescription || ""]));
+    
+    return collections.map(c => ({
+      id: c.id,
+      title: c.title,
+      handle: c.handle,
+      currentDescription: c.bodyHtml,
+      generatedDescription: generatedMap.get(c.id) || `<p>Discover our ${c.title} collection.</p>`,
+      collectionType: c.collectionType,
+    }));
+  } catch (e) {
+    console.error("Failed to parse collection descriptions:", e);
+    return collections.map(c => ({
+      id: c.id,
+      title: c.title,
+      handle: c.handle,
+      currentDescription: c.bodyHtml,
+      generatedDescription: `<p>Explore our curated ${c.title} collection featuring ${c.productsCount} quality products.</p>`,
+      collectionType: c.collectionType,
+    }));
+  }
+}

@@ -1,0 +1,210 @@
+You are building a Shopify Custom App using the official Shopify Remix template + Polaris UI.
+Goal: Create an “SEO Optimizer” internal app (not public marketplace) that adds a Settings section with ALL SEO features and stores settings in a database. Keep code clean, modular, and production-ready.
+
+TECH STACK
+- Shopify Remix app template (TypeScript)
+- @shopify/shopify-app-remix and @shopify/polaris
+- Prisma + SQLite for Replit (use SQLite locally; structure so it can switch to Postgres later)
+- App settings stored per shop (shop domain as key)
+- Use Shopify Admin authentication + session storage already provided by the template
+
+APP NAVIGATION (Polaris)
+Left nav:
+1) Dashboard
+2) Settings
+   - URL & Canonical
+   - Meta Title
+   - Meta Description
+   - Tags
+   - Short Description
+   - Full Description
+   - Specifications
+   - Images (Alt Text)
+   - Structured Data (JSON-LD)
+   - Indexing (Robots rules)
+   - Sitemaps
+   - Redirects
+   - Open Graph
+   - Internal Linking
+   - Audits
+   - Bulk Tools
+   - Change Logs
+   - Integrations
+
+REQUIREMENTS
+1) SETTINGS PAGES
+Create a separate route/page for each settings category listed above.
+Each page must:
+- Load existing settings from DB for the current shop
+- Show a Polaris form with grouped sections
+- Validate inputs (length limits, required fields)
+- Save settings to DB (upsert)
+- Show a success toast
+- Provide a “Reset to defaults” button (resets only that page section)
+- Provide an “Export settings JSON” and “Import settings JSON” on the main Settings index page
+
+2) SETTINGS MODEL (PRISMA)
+Create a single table that stores a JSON blob per shop:
+- id
+- shop (unique)
+- settingsJson (JSON/text)
+- createdAt
+- updatedAt
+
+Store settingsJson with top-level keys:
+- urlCanonical
+- metaTitle
+- metaDescription
+- tags
+- shortDescription
+- fullDescription
+- specifications
+- images
+- structuredData
+- indexing
+- sitemaps
+- redirects
+- openGraph
+- internalLinking
+- audits
+- bulkTools
+- changeLogs
+- integrations
+
+3) DEFAULT SETTINGS
+Create a defaults.ts that exports default settings for each section.
+When shop has no settings yet, initialize with defaults.
+
+4) FORMS (FIELDS)
+Implement these minimal fields per page:
+
+A) URL & Canonical (urlCanonical)
+- maxUrlLength (number)
+- lowercase (bool)
+- separator (select: "-" "_" )
+- removeStopWords (bool)
+- auto301OnSlugChange (bool)
+- canonicalMode (select: self, primaryVariant, collection, customRules)
+- stripQueryParams (text list comma separated)
+
+B) Meta Title (metaTitle)
+- maxLength (number)
+- templateProduct, templateCollection, templatePage, templateBlog (text)
+- brandSuffix (bool)
+- fallbackOrder (select: shortDescription, fullDescription, productTitle)
+
+C) Meta Description (metaDescription)
+- maxLength (number)
+- templateProduct, templateCollection, templatePage, templateBlog (text)
+- fallbackOrder (select)
+- preventRepetition (bool)
+
+D) Tags (tags)
+- maxTagsPerProduct (number)
+- autoGenerate (bool)
+- bannedWords (text comma list)
+- casing (select: keep, lower, title)
+- dedupe (bool)
+
+E) Short Description (shortDescription)
+- maxChars (number)
+- format (select: bullets, paragraph)
+- bulletCount (number)
+- tone (select: neutral, sales, technical)
+
+F) Full Description (fullDescription)
+- minWords (number)
+- maxWords (number)
+- allowHeadings (bool)
+- addFaqBlock (bool)
+- keywordGuard (bool)
+
+G) Specifications (specifications)
+- format (select: table, list)
+- maxAttributes (number)
+- normalizeAttributeNames (bool)
+- enableJsonLdSpecs (bool)
+
+H) Images / Alt Text (images)
+- enableAltGenerator (bool)
+- altTemplate (text)
+- maxAltLength (number)
+- avoidStuffing (bool)
+
+I) Structured Data JSON-LD (structuredData)
+- enableProductSchema (bool)
+- includeOffers (bool)
+- includeAvailability (bool)
+- includeBrand (bool)
+- includeGtinMpn (bool)
+- includeAggregateRating (bool)
+- breadcrumbSchema (bool)
+- organizationSchema (bool)
+
+J) Indexing (indexing)
+- noindexSearchPages (bool)
+- noindexTagPages (bool)
+- noindexFilteredUrls (bool)
+- noindexPaginated (bool)
+- customNoindexRules (textarea, one pattern per line)
+
+K) Sitemaps (sitemaps)
+- includeTags (bool)
+- includeFilters (bool)
+- lastmodStrategy (select: updatedAt, none)
+
+L) Redirects (redirects)
+- enableRedirectManager (bool)
+- allowBulkUpload (bool)
+
+M) Open Graph (openGraph)
+- enableOgTags (bool)
+- ogTitleTemplate (text)
+- ogDescTemplate (text)
+- twitterCards (bool)
+
+N) Internal Linking (internalLinking)
+- enableAutoLinks (bool)
+- maxLinksPerPage (number)
+- keywordToUrlMap (textarea: "keyword|url" per line)
+- avoidSelfLinks (bool)
+
+O) Audits (audits)
+- enableAudits (bool)
+- flags: missingMeta, duplicateTitles, thinContent, altMissing, brokenLinks (bools)
+
+P) Bulk Tools (bulkTools)
+- enableBulkApply (bool)
+- dryRunDefault (bool)
+
+Q) Change Logs (changeLogs)
+- enableChangeLogs (bool)
+
+R) Integrations (integrations)
+- enableGscLinks (bool)
+- enableAnalyticsEvents (bool)
+
+5) CODE STRUCTURE
+- /app/routes/settings._index.tsx for settings home
+- /app/routes/settings.url-canonical.tsx etc for each page
+- /app/models/settings.server.ts for DB functions (getSettings, saveSettings, resetSection)
+- /app/utils/defaults.ts
+- /app/utils/validators.ts
+- Reusable Polaris components:
+  - SettingsPageLayout
+  - SectionCard
+  - SaveBar
+  - JsonImportExportModal
+
+6) IMPORTANT
+- This is an INTERNAL app: do NOT implement marketplace distribution
+- Must work without any external services
+- Use server actions for save (Remix action), loader for load
+- Add proper error handling + inline Polaris error messages
+- Use TypeScript types for settings schema (Settings, UrlCanonicalSettings, etc.)
+
+DELIVERABLES
+- Provide the full file tree
+- Generate all routes and shared components
+- Provide Prisma schema + migration
+- Make sure app runs on Replit with a single “npm run dev”
