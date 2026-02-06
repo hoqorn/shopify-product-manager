@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Loader2 } from "lucide-react";
-import { useState, useCallback, useRef, useEffect } from "react";
+import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Loader2, Square, CheckSquare } from "lucide-react";
+import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import type { SeoIssue, SeoAudit, Shop } from "@shared/schema";
 
@@ -44,6 +45,7 @@ export default function SeoAuditPage() {
   const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
   const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
   const [showFixes, setShowFixes] = useState(false);
+  const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const logContainerRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll log to bottom
@@ -130,7 +132,7 @@ export default function SeoAuditPage() {
     }
   }, [toast, addLogEntry]);
 
-  const runBulkFix = useCallback(async () => {
+  const runBulkFix = useCallback(async (selectedProductIds?: string[]) => {
     setBulkFixing(true);
     setBulkFixProgress({ current: 0, total: 0, status: "Starting...", batch: 0, totalBatches: 0 });
     setAppliedFixes([]);
@@ -141,7 +143,12 @@ export default function SeoAuditPage() {
     addLogEntry("Starting AI Bulk Fix...", "info");
 
     try {
-      const response = await fetch("/api/seo/bulk-fix", { method: "POST" });
+      const body = selectedProductIds ? JSON.stringify({ productIds: selectedProductIds }) : undefined;
+      const response = await fetch("/api/seo/bulk-fix", { 
+        method: "POST",
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body,
+      });
       const data = await response.json();
       
       if (!response.ok) {
@@ -250,6 +257,53 @@ export default function SeoAuditPage() {
 
   const unresolvedIssues = issues?.filter((issue) => !issue.isResolved) || [];
 
+  const toggleIssueSelection = (issueId: string) => {
+    setSelectedIssueIds(prev => {
+      const next = new Set(prev);
+      if (next.has(issueId)) {
+        next.delete(issueId);
+      } else {
+        next.add(issueId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (!filteredIssues) return;
+    if (selectedIssueIds.size === filteredIssues.length) {
+      setSelectedIssueIds(new Set());
+    } else {
+      setSelectedIssueIds(new Set(filteredIssues.map(i => i.id)));
+    }
+  };
+
+  const selectedProductIds = useMemo(() => {
+    if (selectedIssueIds.size === 0) return [];
+    const productIds = new Set<string>();
+    for (const issue of unresolvedIssues) {
+      if (selectedIssueIds.has(issue.id) && issue.productId) {
+        productIds.add(issue.productId);
+      }
+    }
+    return Array.from(productIds);
+  }, [selectedIssueIds, unresolvedIssues]);
+
+  const handleFixSelected = () => {
+    if (selectedProductIds.length === 0) return;
+    runBulkFix(selectedProductIds);
+    setSelectedIssueIds(new Set());
+  };
+
+  const handleResolveSelected = async () => {
+    if (selectedIssueIds.size === 0) return;
+    const idsToResolve = Array.from(selectedIssueIds);
+    for (const issueId of idsToResolve) {
+      await resolveIssueMutation.mutateAsync(issueId);
+    }
+    setSelectedIssueIds(new Set());
+  };
+
   const liveStats = {
     totalProducts: audit?.totalProducts || 0,
     criticalCount: unresolvedIssues.filter((i) => i.severity === "critical").length,
@@ -315,7 +369,7 @@ export default function SeoAuditPage() {
         </div>
         <div className="flex gap-2">
           <Button
-            onClick={runBulkFix}
+            onClick={() => runBulkFix()}
             disabled={bulkFixing || !filteredIssues?.length}
             variant="outline"
             data-testid="button-bulk-fix"
@@ -524,12 +578,41 @@ export default function SeoAuditPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>
-            Issues Found ({filteredIssues?.length || 0})
-          </CardTitle>
-          <CardDescription>
-            Click on an issue to see details and recommendations
-          </CardDescription>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <CardTitle>
+                Issues Found ({filteredIssues?.length || 0})
+              </CardTitle>
+              <CardDescription>
+                {selectedIssueIds.size > 0
+                  ? `${selectedIssueIds.size} issue${selectedIssueIds.size !== 1 ? 's' : ''} selected (${selectedProductIds.length} product${selectedProductIds.length !== 1 ? 's' : ''})`
+                  : "Select issues to fix or resolve them in bulk"}
+              </CardDescription>
+            </div>
+            {selectedIssueIds.size > 0 && (
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleResolveSelected}
+                  disabled={resolveIssueMutation.isPending}
+                  data-testid="button-resolve-selected"
+                >
+                  <CheckCircle className="w-4 h-4 mr-1" />
+                  Resolve Selected
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleFixSelected}
+                  disabled={bulkFixing}
+                  data-testid="button-fix-selected"
+                >
+                  <Wand2 className="w-4 h-4 mr-1" />
+                  Fix Selected ({selectedProductIds.length})
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {issuesLoading ? (
@@ -540,39 +623,57 @@ export default function SeoAuditPage() {
             </div>
           ) : filteredIssues && filteredIssues.length > 0 ? (
             <div className="space-y-4">
+              <div className="flex items-center gap-3 pb-2 border-b">
+                <Checkbox
+                  checked={filteredIssues.length > 0 && selectedIssueIds.size === filteredIssues.length}
+                  onCheckedChange={toggleSelectAll}
+                  data-testid="checkbox-select-all"
+                />
+                <span className="text-sm text-muted-foreground">
+                  Select All ({filteredIssues.length})
+                </span>
+              </div>
               {filteredIssues.map((issue) => (
                 <div
                   key={issue.id}
-                  className="p-4 border rounded-lg hover-elevate"
+                  className={`p-4 border rounded-md hover-elevate ${selectedIssueIds.has(issue.id) ? "border-primary bg-primary/5" : ""}`}
                   data-testid={`issue-${issue.id}`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-2">
-                        {getSeverityIcon(issue.severity)}
-                        <span className="font-medium truncate">
-                          {issue.resourceTitle || "Unknown Product"}
-                        </span>
-                        {getSeverityBadge(issue.severity)}
-                        <Badge variant="outline">
-                          {formatIssueType(issue.issueType)}
-                        </Badge>
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <Checkbox
+                        checked={selectedIssueIds.has(issue.id)}
+                        onCheckedChange={() => toggleIssueSelection(issue.id)}
+                        className="mt-1"
+                        data-testid={`checkbox-issue-${issue.id}`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          {getSeverityIcon(issue.severity)}
+                          <span className="font-medium truncate">
+                            {issue.resourceTitle || "Unknown Product"}
+                          </span>
+                          {getSeverityBadge(issue.severity)}
+                          <Badge variant="outline">
+                            {formatIssueType(issue.issueType)}
+                          </Badge>
+                        </div>
+                        <p className="text-sm text-muted-foreground mb-2">
+                          {issue.message}
+                        </p>
+                        {issue.currentValue && (
+                          <div className="text-xs bg-muted p-2 rounded-md mb-2 overflow-hidden">
+                            <span className="font-medium">Current: </span>
+                            <span className="break-all">{issue.currentValue}</span>
+                          </div>
+                        )}
+                        {issue.recommendation && (
+                          <div className="text-xs text-primary">
+                            <span className="font-medium">Recommendation: </span>
+                            {issue.recommendation}
+                          </div>
+                        )}
                       </div>
-                      <p className="text-sm text-muted-foreground mb-2">
-                        {issue.message}
-                      </p>
-                      {issue.currentValue && (
-                        <div className="text-xs bg-muted p-2 rounded mb-2 overflow-hidden">
-                          <span className="font-medium">Current: </span>
-                          <span className="break-all">{issue.currentValue}</span>
-                        </div>
-                      )}
-                      {issue.recommendation && (
-                        <div className="text-xs text-primary">
-                          <span className="font-medium">Recommendation: </span>
-                          {issue.recommendation}
-                        </div>
-                      )}
                     </div>
                     <Button
                       size="sm"

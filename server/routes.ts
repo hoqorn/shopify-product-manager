@@ -918,6 +918,8 @@ export async function registerRoutes(
       return res.status(409).json({ error: "Bulk fix is already running", status: "running" });
     }
 
+    const selectedProductIds: string[] | undefined = req.body?.productIds;
+
     // Reset and start progress tracking
     resetProgress();
     bulkFixProgress.status = "running";
@@ -964,7 +966,13 @@ export async function registerRoutes(
 
         const issues = await storage.getSeoIssues(shop.id);
         const unresolvedIssues = issues.filter((i) => !i.isResolved);
-        const productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
+        let productIdsWithIssues: string[];
+        if (selectedProductIds && selectedProductIds.length > 0) {
+          const unresolvedProductIds = new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!));
+          productIdsWithIssues = selectedProductIds.filter(id => unresolvedProductIds.has(id));
+        } else {
+          productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
+        }
         
         if (productIdsWithIssues.length === 0) {
           bulkFixProgress.status = "complete";
