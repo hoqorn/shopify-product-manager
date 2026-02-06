@@ -247,6 +247,19 @@ export default function SeoAuditPage() {
     },
   });
 
+  const unresolvedIssues = issues?.filter((issue) => !issue.isResolved) || [];
+
+  const selectedProductIds = useMemo(() => {
+    if (selectedIssueIds.size === 0) return [];
+    const productIds = new Set<string>();
+    for (const issue of unresolvedIssues) {
+      if (selectedIssueIds.has(issue.id) && issue.productId) {
+        productIds.add(issue.productId);
+      }
+    }
+    return Array.from(productIds);
+  }, [selectedIssueIds, unresolvedIssues]);
+
   if (shopLoading) {
     return (
       <div className="space-y-6">
@@ -276,8 +289,6 @@ export default function SeoAuditPage() {
     );
   }
 
-  const unresolvedIssues = issues?.filter((issue) => !issue.isResolved) || [];
-
   const toggleIssueSelection = (issueId: string) => {
     setSelectedIssueIds(prev => {
       const next = new Set(prev);
@@ -298,17 +309,6 @@ export default function SeoAuditPage() {
       setSelectedIssueIds(new Set(filteredIssues.map(i => i.id)));
     }
   };
-
-  const selectedProductIds = useMemo(() => {
-    if (selectedIssueIds.size === 0) return [];
-    const productIds = new Set<string>();
-    for (const issue of unresolvedIssues) {
-      if (selectedIssueIds.has(issue.id) && issue.productId) {
-        productIds.add(issue.productId);
-      }
-    }
-    return Array.from(productIds);
-  }, [selectedIssueIds, unresolvedIssues]);
 
   const handleFixSelected = () => {
     if (selectedProductIds.length === 0) return;
