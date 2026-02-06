@@ -304,7 +304,7 @@ function delay(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-// Fetch existing collections from Shopify
+// Fetch existing collections from Shopify using GraphQL for accurate product counts
 export async function fetchShopifyCollections(shopDomain: string, accessToken: string): Promise<Array<{ id: string; title: string; handle: string; productsCount: number }>> {
   const session = new Session({
     id: shopDomain,
@@ -314,62 +314,55 @@ export async function fetchShopifyCollections(shopDomain: string, accessToken: s
     accessToken,
   });
 
-  const client = new shopify.clients.Rest({ session });
+  const client = new shopify.clients.Graphql({ session });
   const collections: Array<{ id: string; title: string; handle: string; productsCount: number }> = [];
 
-  // Fetch custom collections with pagination
-  let customPageInfo: string | undefined;
-  do {
-    const query: Record<string, string> = { limit: "250" };
-    if (customPageInfo) {
-      query.page_info = customPageInfo;
-    }
-    
-    const customResponse = await client.get({
-      path: "custom_collections",
-      query,
-    });
-    const customCollections = (customResponse.body as any).custom_collections || [];
-    for (const col of customCollections) {
-      collections.push({
-        id: col.id.toString(),
-        title: col.title,
-        handle: col.handle,
-        productsCount: col.products_count || 0,
-      });
-    }
-    
-    const pageInfo = customResponse.pageInfo;
-    customPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
-  } while (customPageInfo);
+  let hasNextPage = true;
+  let cursor: string | null = null;
 
-  await delay(500); // Rate limit protection
+  while (hasNextPage) {
+    const afterClause = cursor ? `, after: "${cursor}"` : '';
+    const gqlQuery: string = `{
+      collections(first: 250${afterClause}) {
+        edges {
+          node {
+            id
+            title
+            handle
+            productsCount {
+              count
+            }
+          }
+          cursor
+        }
+        pageInfo {
+          hasNextPage
+        }
+      }
+    }`;
 
-  // Fetch smart collections with pagination
-  let smartPageInfo: string | undefined;
-  do {
-    const query: Record<string, string> = { limit: "250" };
-    if (smartPageInfo) {
-      query.page_info = smartPageInfo;
-    }
-    
-    const smartResponse = await client.get({
-      path: "smart_collections",
-      query,
-    });
-    const smartCollections = (smartResponse.body as any).smart_collections || [];
-    for (const col of smartCollections) {
+    const gqlResponse: any = await client.request(gqlQuery);
+    const responseData: any = gqlResponse?.data;
+    const edges: any[] = responseData?.collections?.edges || [];
+
+    for (const edge of edges) {
+      const node: any = edge.node;
+      const numericId = node.id.replace('gid://shopify/Collection/', '');
       collections.push({
-        id: col.id.toString(),
-        title: col.title,
-        handle: col.handle,
-        productsCount: col.products_count || 0,
+        id: numericId,
+        title: node.title,
+        handle: node.handle,
+        productsCount: node.productsCount?.count || 0,
       });
+      cursor = edge.cursor;
     }
-    
-    const pageInfo = smartResponse.pageInfo;
-    smartPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
-  } while (smartPageInfo);
+
+    hasNextPage = responseData?.collections?.pageInfo?.hasNextPage || false;
+
+    if (hasNextPage) {
+      await delay(500);
+    }
+  }
 
   return collections;
 }
@@ -524,7 +517,7 @@ export async function replaceProductImage(
   }
 }
 
-// Fetch collections with full details including descriptions (with pagination)
+// Fetch collections with full details including descriptions (with pagination) using GraphQL
 export async function fetchShopifyCollectionsWithDetails(
   shopDomain: string,
   accessToken: string
@@ -537,70 +530,64 @@ export async function fetchShopifyCollectionsWithDetails(
     accessToken,
   });
 
-  const client = new shopify.clients.Rest({ session });
+  const client = new shopify.clients.Graphql({ session });
   const collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }> = [];
 
-  // Fetch custom collections with pagination
-  let customPageInfo: string | undefined;
-  do {
-    const query: Record<string, string> = { limit: "250" };
-    if (customPageInfo) {
-      query.page_info = customPageInfo;
-    }
-    
-    const customResponse = await client.get({
-      path: "custom_collections",
-      query,
-    });
-    
-    const customCollections = (customResponse.body as any).custom_collections || [];
-    for (const col of customCollections) {
-      collections.push({
-        id: col.id.toString(),
-        title: col.title,
-        handle: col.handle,
-        bodyHtml: col.body_html || "",
-        productsCount: col.products_count || 0,
-        collectionType: 'custom',
-      });
-    }
-    
-    // Get next page info from Link header
-    const pageInfo = customResponse.pageInfo;
-    customPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
-  } while (customPageInfo);
+  let hasNextPage = true;
+  let cursor: string | null = null;
 
-  await delay(500); // Rate limit protection
+  while (hasNextPage) {
+    const afterClause = cursor ? `, after: "${cursor}"` : '';
+    const gqlQuery: string = `{
+      collections(first: 250${afterClause}) {
+        edges {
+          node {
+            id
+            title
+            handle
+            descriptionHtml
+            productsCount {
+              count
+            }
+            ruleSet {
+              rules {
+                column
+              }
+            }
+          }
+          cursor
+        }
+        pageInfo {
+          hasNextPage
+        }
+      }
+    }`;
 
-  // Fetch smart collections with pagination
-  let smartPageInfo: string | undefined;
-  do {
-    const query: Record<string, string> = { limit: "250" };
-    if (smartPageInfo) {
-      query.page_info = smartPageInfo;
-    }
-    
-    const smartResponse = await client.get({
-      path: "smart_collections",
-      query,
-    });
-    
-    const smartCollections = (smartResponse.body as any).smart_collections || [];
-    for (const col of smartCollections) {
+    const gqlResponse: any = await client.request(gqlQuery);
+    const responseData: any = gqlResponse?.data;
+    const edges: any[] = responseData?.collections?.edges || [];
+
+    for (const edge of edges) {
+      const node: any = edge.node;
+      const numericId = node.id.replace('gid://shopify/Collection/', '');
+      const isSmart = node.ruleSet !== null && node.ruleSet !== undefined;
       collections.push({
-        id: col.id.toString(),
-        title: col.title,
-        handle: col.handle,
-        bodyHtml: col.body_html || "",
-        productsCount: col.products_count || 0,
-        collectionType: 'smart',
+        id: numericId,
+        title: node.title,
+        handle: node.handle,
+        bodyHtml: node.descriptionHtml || "",
+        productsCount: node.productsCount?.count || 0,
+        collectionType: isSmart ? 'smart' : 'custom',
       });
+      cursor = edge.cursor;
     }
-    
-    // Get next page info from Link header
-    const pageInfo = smartResponse.pageInfo;
-    smartPageInfo = pageInfo?.nextPage?.query?.page_info?.toString();
-  } while (smartPageInfo);
+
+    hasNextPage = responseData?.collections?.pageInfo?.hasNextPage || false;
+
+    if (hasNextPage) {
+      await delay(500);
+    }
+  }
 
   return collections;
 }
