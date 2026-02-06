@@ -2,14 +2,27 @@ import "@shopify/shopify-api/adapters/node";
 import { shopifyApi, Session, ApiVersion } from "@shopify/shopify-api";
 import crypto from "crypto";
 
-const shopify = shopifyApi({
-  apiKey: process.env.SHOPIFY_API_KEY || "",
-  apiSecretKey: process.env.SHOPIFY_API_SECRET || "",
-  scopes: ["read_products", "write_products", "write_inventory", "read_inventory", "read_locations"],
-  hostName: process.env.REPLIT_DEV_DOMAIN?.replace("https://", "") || "localhost",
-  apiVersion: ApiVersion.January25,
-  isEmbeddedApp: false,
-});
+let shopify: ReturnType<typeof shopifyApi> | null = null;
+
+if (process.env.SHOPIFY_API_KEY && process.env.SHOPIFY_API_SECRET) {
+  shopify = shopifyApi({
+    apiKey: process.env.SHOPIFY_API_KEY,
+    apiSecretKey: process.env.SHOPIFY_API_SECRET,
+    scopes: ["read_products", "write_products", "write_inventory", "read_inventory", "read_locations"],
+    hostName: process.env.REPLIT_DEV_DOMAIN?.replace("https://", "") || "localhost",
+    apiVersion: ApiVersion.January25,
+    isEmbeddedApp: false,
+  });
+} else {
+  console.warn("Shopify API keys not configured. Shopify features will be unavailable until SHOPIFY_API_KEY and SHOPIFY_API_SECRET are set.");
+}
+
+function getShopify() {
+  if (!shopify) {
+    throw new Error("Shopify API is not configured. Please set SHOPIFY_API_KEY and SHOPIFY_API_SECRET environment variables.");
+  }
+  return shopify;
+}
 
 export { shopify, Session };
 
@@ -102,7 +115,7 @@ export async function fetchShopifyProducts(shopDomain: string, accessToken: stri
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
     const allProducts: ShopifyProduct[] = [];
     let pageInfo: string | undefined = undefined;
 
@@ -144,7 +157,7 @@ export async function fetchShopifyLocations(shopDomain: string, accessToken: str
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
     const response = await client.get({ path: "locations" });
     return (response.body as any).locations || [];
   } catch (error) {
@@ -169,7 +182,7 @@ export async function updateShopifyInventory(
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
 
     await client.post({
       path: "inventory_levels/set",
@@ -207,7 +220,7 @@ export async function updateShopifyProduct(
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
 
     const response = await client.put({
       path: `products/${productId}`,
@@ -277,7 +290,7 @@ export async function fetchProductImageId(
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
     const response = await client.get({
       path: `products/${productId}`,
       query: { fields: "images" },
@@ -314,7 +327,7 @@ export async function fetchShopifyCollections(shopDomain: string, accessToken: s
     accessToken,
   });
 
-  const client = new shopify.clients.Graphql({ session });
+  const client = new getShopify().clients.Graphql({ session });
   const collections: Array<{ id: string; title: string; handle: string; productsCount: number }> = [];
 
   let hasNextPage = true;
@@ -383,7 +396,7 @@ export async function createShopifyCollection(
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
 
     // Create the custom collection
     const response = await client.post({
@@ -481,7 +494,7 @@ export async function replaceProductImage(
       accessToken,
     });
 
-    const client = new shopify.clients.Rest({ session });
+    const client = new getShopify().clients.Rest({ session });
 
     // Step 1: Create new image with the new filename (using src URL - Shopify will download it)
     const createResponse = await client.post({
@@ -530,7 +543,7 @@ export async function fetchShopifyCollectionsWithDetails(
     accessToken,
   });
 
-  const client = new shopify.clients.Graphql({ session });
+  const client = new getShopify().clients.Graphql({ session });
   const collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }> = [];
 
   let hasNextPage = true;
@@ -608,7 +621,7 @@ export async function updateShopifyCollectionDescription(
     accessToken,
   });
 
-  const client = new shopify.clients.Rest({ session });
+  const client = new getShopify().clients.Rest({ session });
   const path = collectionType === 'custom' ? 'custom_collections' : 'smart_collections';
   const bodyKey = collectionType === 'custom' ? 'custom_collection' : 'smart_collection';
 

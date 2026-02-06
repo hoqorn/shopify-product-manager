@@ -55,49 +55,12 @@ Database tables:
 - **Variant Support**: All product variants are imported and managed individually
 - **Two-Way Inventory Sync**: Push inventory changes back to Shopify
 - **Sync History**: Track all sync operations with status and affected counts
-- **SEO Audit**: Automated SEO analysis with deterministic rules:
-  - Title length checks (too short/long/missing)
-  - Meta description checks (missing/too short)
-  - Duplicate title detection across products
-  - Duplicate handle detection
-  - URL handle SEO-friendliness checks
-  - Product image presence verification
-  - Auto-runs after product imports
-- **AI Bulk Fix**: AI-powered SEO suggestion generator:
-  - Supports multiple AI providers: OpenAI (ChatGPT), Google Gemini, Grok (xAI via OpenRouter)
-  - Generates optimized titles, descriptions, handles, image alt text, and image filenames
-  - Real-time progress tracking via polling (500ms intervals) with batch processing
-  - Copy-to-clipboard functionality for easy application in Shopify admin
-  - Located in `server/ai-seo.ts`
-- **Product Categories**: AI-powered product categorization with Shopify integration:
-  - Analyzes products and suggests logical categories using AI
-  - Preview categories before creating in Shopify (shows "New category" label)
-  - Create individual categories or all at once with one click
-  - Automatically creates Shopify custom collections and assigns products
-  - View existing Shopify collections on the same page
-- **API Integrations Page**: Centralized management of AI provider connections:
-  - View status of configured AI integrations (OpenAI, Gemini, OpenRouter)
-  - Select preferred AI provider for SEO optimization
-  - Instructions for configuring new integrations via Replit Tools
-- **Product Backups**: Automatic and manual backup system:
-  - Automatic backups created after every successful sync
-  - Manual backup creation from Backups page
-  - Restore functionality to revert products to previous state
-  - Delete option for managing backup storage
-  - Shows timestamp, product count, variant count, and sync type
-- **Product Interlinking**: Internal link suggestion engine:
-  - Analyzes product relatedness via shared type, vendor, keyword overlap, price similarity
-  - Suggests related products with connection strength (0-100%) and reasons
-  - Product cluster visualization by type
-  - Search and strength filters for suggestions
-  - API endpoint: `/api/seo-tools/interlinking`
-- **SEO Settings**: Comprehensive settings management (18 categories):
-  - URL & Canonical, Meta Title, Meta Description, Tags
-  - Short/Full Description, Specifications, Images
-  - Structured Data, Indexing, Sitemaps, Redirects
-  - Open Graph, Internal Linking, Audits, Bulk Tools
-  - Change Logs, Integrations
-  - Import/Export settings functionality
+- **SEO Audit**: Automated SEO analysis with deterministic rules
+- **AI Bulk Fix**: AI-powered SEO suggestion generator
+- **Product Categories**: AI-powered product categorization with Shopify integration
+- **Product Backups**: Automatic and manual backup system
+- **Product Interlinking**: Internal link suggestion engine
+- **SEO Settings**: Comprehensive settings management
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR
@@ -117,7 +80,10 @@ Database tables:
 - **Session Storage**: `connect-pg-simple` for session persistence
 
 ### Environment Variables Required
-- `DATABASE_URL`: PostgreSQL connection string
-- `SHOPIFY_API_KEY`: Shopify app API key
-- `SHOPIFY_API_SECRET`: Shopify app secret key
+- `DATABASE_URL`: PostgreSQL connection string (auto-configured)
+- `SHOPIFY_API_KEY`: Shopify app API key (optional - app runs without it)
+- `SHOPIFY_API_SECRET`: Shopify app secret key (optional - app runs without it)
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks (auto-set in Replit)
+
+## Recent Changes
+- 2026-02-06: Initial project setup from zip file. Made Shopify API initialization conditional so app can start without API keys configured.
