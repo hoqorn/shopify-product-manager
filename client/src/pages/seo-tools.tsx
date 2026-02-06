@@ -708,6 +708,157 @@ function AuditTab() {
   );
 }
 
+function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onApplied }: {
+  productId: string;
+  fields: string[];
+  size?: "sm" | "default" | "icon";
+  label?: string;
+  onApplied?: () => void;
+}) {
+  const { toast } = useToast();
+  const [generating, setGenerating] = useState(false);
+  const [fixes, setFixes] = useState<Record<string, { before: string; after: string }> | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [progress, setProgress] = useState({ current: 0, total: 0 });
+
+  const generate = async () => {
+    setGenerating(true);
+    setFixes(null);
+    setProgress({ current: 0, total: 0 });
+    try {
+      const res = await fetch(`/api/products/${productId}/ai-fix`, { method: "POST" });
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No response stream");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+      const collectedFixes: Record<string, { before: string; after: string }> = {};
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const event = JSON.parse(line.slice(6));
+            if (event.type === "error") {
+              throw new Error(event.error);
+            }
+            if (event.type === "start") {
+              setProgress({ current: 0, total: event.total });
+            }
+            if (event.type === "fix" && event.fix) {
+              if (fields.includes(event.fix.field)) {
+                collectedFixes[event.fix.field] = {
+                  before: event.fix.field === "title" ? (event.fix.productTitle || "")
+                    : event.fix.field === "description" ? "(current description)"
+                    : event.fix.field === "imageAlt" ? "(current alt text)"
+                    : event.fix.field === "handle" ? "(current handle)"
+                    : "",
+                  after: event.fix.suggestion,
+                };
+              }
+              setProgress({ current: event.current, total: event.total });
+            }
+            if (event.type === "complete") {
+              setProgress({ current: event.total, total: event.total });
+            }
+          } catch (parseError: any) {
+            if (parseError.message && !parseError.message.includes("JSON")) {
+              throw parseError;
+            }
+          }
+        }
+      }
+
+      if (Object.keys(collectedFixes).length > 0) {
+        setFixes(collectedFixes);
+      } else {
+        toast({ title: "No Fixes", description: "AI did not generate fixes for the requested fields." });
+      }
+    } catch (error: any) {
+      toast({ title: "AI Fix Error", description: error.message, variant: "destructive" });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const apply = async () => {
+    if (!fixes) return;
+    setApplying(true);
+    try {
+      const fixValues: Record<string, string> = {};
+      for (const [field, fix] of Object.entries(fixes)) {
+        fixValues[field] = fix.after;
+      }
+      const res = await fetch(`/api/products/${productId}/ai-fix/apply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fixes: fixValues }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to apply fix");
+      toast({ title: "Fix Applied", description: "Changes saved to Shopify successfully." });
+      setFixes(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/keywords"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/scores"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/image-audit"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/duplicate-content"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
+      onApplied?.();
+    } catch (error: any) {
+      toast({ title: "Apply Error", description: error.message, variant: "destructive" });
+    } finally {
+      setApplying(false);
+    }
+  };
+
+  if (fixes) {
+    return (
+      <div className="mt-2 space-y-2 border rounded-md p-3 bg-muted/30">
+        <div className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+          <Wand2 className="w-3 h-3" /> AI Suggestions
+        </div>
+        {Object.entries(fixes).map(([field, fix]) => (
+          <div key={field} className="space-y-1">
+            <div className="text-xs font-medium capitalize">{field === "imageAlt" ? "Image Alt Text" : field === "imageFilename" ? "Image Filename" : field}</div>
+            <div className="text-xs text-muted-foreground line-through">{fix.before || "(empty)"}</div>
+            <div className="text-xs text-foreground">{fix.after}</div>
+          </div>
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button size="sm" onClick={apply} disabled={applying} data-testid={`button-apply-fix-${productId}`}>
+            {applying ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <CheckCircle className="w-3 h-3 mr-1" />}
+            {applying ? "Applying..." : "Apply to Shopify"}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setFixes(null)} data-testid={`button-cancel-fix-${productId}`}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Button
+      variant="outline"
+      size={size}
+      onClick={generate}
+      disabled={generating}
+      data-testid={`button-ai-fix-${productId}`}
+    >
+      {generating ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Wand2 className="w-3 h-3 mr-1" />}
+      {generating ? (progress.total > 0 ? `${progress.current}/${progress.total}` : "Starting...") : label}
+    </Button>
+  );
+}
+
 function GradeBadge({ grade }: { grade: string }) {
   const colors: Record<string, string> = {
     A: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
@@ -876,10 +1027,13 @@ function ScoresTab() {
                     <span className="text-sm font-bold">{score.overallScore}/100</span>
                   </div>
                   <Progress value={score.overallScore} className="mt-2 h-2" />
-                  <Button variant="ghost" size="sm" className="mt-2 text-muted-foreground" onClick={() => toggleExpand(score.productId)} data-testid={`button-expand-${score.productId}`}>
-                    {expanded.has(score.productId) ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
-                    {expanded.has(score.productId) ? "Less" : "Details"}
-                  </Button>
+                  <div className="flex items-center gap-2 mt-2 flex-wrap">
+                    <AiFixButton productId={score.productId} fields={["title", "description", "imageAlt"]} label="AI Fix" />
+                    <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => toggleExpand(score.productId)} data-testid={`button-expand-${score.productId}`}>
+                      {expanded.has(score.productId) ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
+                      {expanded.has(score.productId) ? "Less" : "Details"}
+                    </Button>
+                  </div>
                   {expanded.has(score.productId) && (
                     <div className="mt-3 space-y-3">
                       <div className="space-y-1.5">
@@ -1024,6 +1178,7 @@ function KeywordsTab() {
                     <span className={`text-sm font-bold ${scoreColor}`}>{item.keywordScore}</span>
                     <span className="text-xs text-muted-foreground">{item.wordCount} words</span>
                     {item.keywordStuffing.length > 0 && <Badge variant="destructive" className="text-xs">Stuffing</Badge>}
+                    <AiFixButton productId={item.productId} fields={["title", "description"]} label="AI Fix" />
                     <Button variant="ghost" size="icon" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`}>
                       {expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                     </Button>
@@ -1124,14 +1279,15 @@ function ContentCheckTab() {
                   <div className="space-y-2">
                     {group.products.map(p => (
                       <div key={p.productId} className="pl-3 border-l-2 border-muted">
-                        <div className="font-medium text-sm">{p.title}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{p.descriptionPreview}</div>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-sm">{p.title}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{p.descriptionPreview}</div>
+                          </div>
+                          <AiFixButton productId={p.productId} fields={["description"]} label="Rewrite" />
+                        </div>
                       </div>
                     ))}
-                  </div>
-                  <div className="flex items-start gap-1.5 mt-3 text-xs text-muted-foreground">
-                    <Wand2 className="w-3 h-3 mt-0.5 shrink-0" />
-                    <span>Rewrite descriptions to be unique for each product</span>
                   </div>
                 </CardContent>
               </Card>
@@ -1152,11 +1308,10 @@ function ContentCheckTab() {
                       <div className="font-medium text-sm">{item.title}</div>
                       <div className="text-xs text-muted-foreground">{item.reason}</div>
                     </div>
-                    <Badge variant="outline" className="text-xs">{item.wordCount} words</Badge>
-                  </div>
-                  <div className="flex items-start gap-1.5 mt-2 text-xs text-muted-foreground">
-                    <Wand2 className="w-3 h-3 mt-0.5 shrink-0" />
-                    <span>Aim for 50+ words with product details, features, and benefits</span>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-xs">{item.wordCount} words</Badge>
+                      <AiFixButton productId={item.productId} fields={["description"]} label="AI Fix" />
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -1364,6 +1519,7 @@ function ImagesTab() {
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <h4 className="font-medium text-sm truncate">{item.title}</h4>
                     <span className={`text-sm font-bold ${item.score >= 70 ? "text-green-600" : item.score >= 40 ? "text-yellow-600" : "text-red-600"}`}>{item.score}/100</span>
+                    <AiFixButton productId={item.productId} fields={["imageAlt"]} label="AI Fix" />
                   </div>
                   {item.issues.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1.5">

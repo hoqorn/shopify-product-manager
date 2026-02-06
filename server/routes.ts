@@ -600,6 +600,66 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/products/:id/ai-fix/apply", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No shop connected or access token missing" });
+      }
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product || product.shopId !== shop.id) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+
+      const { fixes } = req.body;
+      if (!fixes || typeof fixes !== "object") {
+        return res.status(400).json({ error: "No fixes provided" });
+      }
+
+      const updates: Partial<{ title: string; description: string; handle: string; imageAlt: string }> = {};
+      if (fixes.title) updates.title = fixes.title;
+      if (fixes.description) updates.description = fixes.description;
+      if (fixes.handle) updates.handle = fixes.handle;
+      if (fixes.imageAlt) updates.imageAlt = fixes.imageAlt;
+
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: "No valid updates to apply" });
+      }
+
+      const shopifyUpdates: { title?: string; body_html?: string; handle?: string; images?: Array<{ id: number; alt: string }> } = {};
+      if (updates.title) shopifyUpdates.title = updates.title;
+      if (updates.description) shopifyUpdates.body_html = updates.description;
+      if (updates.handle) shopifyUpdates.handle = updates.handle;
+      if (updates.imageAlt && product.imageId) {
+        shopifyUpdates.images = [{ id: parseInt(product.imageId), alt: updates.imageAlt }];
+      }
+
+      await updateShopifyProduct(shop.shopDomain, shop.accessToken, product.shopifyProductId, shopifyUpdates);
+      const updatedProduct = await storage.updateProduct(req.params.id, updates);
+
+      const issues = await storage.getSeoIssuesByProduct(req.params.id);
+      for (const issue of issues) {
+        if (!issue.isResolved) {
+          const fieldMatch = (
+            (issue.issueType.includes("title") && updates.title) ||
+            (issue.issueType.includes("description") && updates.description) ||
+            (issue.issueType.includes("handle") && updates.handle) ||
+            (issue.issueType.includes("image_alt") && updates.imageAlt)
+          );
+          if (fieldMatch) {
+            await storage.resolveSeoIssue(issue.id);
+          }
+        }
+      }
+
+      res.json({ success: true, product: updatedProduct });
+    } catch (error) {
+      console.error("Error applying AI fix:", error);
+      res.status(500).json({ error: "Failed to apply AI fix" });
+    }
+  });
+
   // Replace product image with new filename and alt text
   app.post("/api/products/:id/replace-image", async (req, res) => {
     try {
