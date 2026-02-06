@@ -1,4 +1,4 @@
-import { Package, LayoutDashboard, RefreshCw, Settings, Store, Search, Database, Plug, FolderTree } from "lucide-react";
+import { Package, LayoutDashboard, RefreshCw, Settings, Store, Search, Database, Plug, FolderTree, BarChart3 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -44,9 +44,13 @@ const menuItems: MenuItem[] = [
     ],
   },
   {
-    title: "SEO Audit",
+    title: "SEO",
     url: "/seo",
     icon: Search,
+    subItems: [
+      { title: "SEO Audit", url: "/seo" },
+      { title: "SEO Tools", url: "/seo-tools" },
+    ],
   },
   {
     title: "Sync",
@@ -73,9 +77,11 @@ const menuItems: MenuItem[] = [
 export function AppSidebar() {
   const [location] = useLocation();
 
-  const isActive = (url: string) => {
+  const isActive = (url: string, subItems?: Array<{ title: string; url: string }>) => {
     if (url === "/") return location === "/";
-    return location === url || location.startsWith(url + "/");
+    if (location === url || location.startsWith(url + "/")) return true;
+    if (subItems) return subItems.some(sub => location === sub.url || location.startsWith(sub.url + "/"));
+    return false;
   };
 
   return (
@@ -100,7 +106,7 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
-                    isActive={isActive(item.url)}
+                    isActive={isActive(item.url, item.subItems)}
                     data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
                   >
                     <Link href={item.subItems ? item.subItems[0].url : item.url}>

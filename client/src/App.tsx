@@ -35,6 +35,7 @@ import IntegrationsSettings from "@/pages/settings/integrations";
 import ApiIntegrations from "@/pages/api-integrations";
 import Categories from "@/pages/categories";
 import CategorySeo from "@/pages/category-seo";
+import SeoTools from "@/pages/seo-tools";
 
 function Router() {
   return (
@@ -45,6 +46,7 @@ function Router() {
       <Route path="/categories" component={Categories} />
       <Route path="/categories/seo" component={CategorySeo} />
       <Route path="/seo" component={SeoAudit} />
+      <Route path="/seo-tools" component={SeoTools} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />
       <Route path="/api-integrations" component={ApiIntegrations} />

@@ -15,6 +15,7 @@ import {
   fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
+import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport } from "./seo-tools";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
@@ -1538,6 +1539,147 @@ export async function registerRoutes(
       res.status(500).json({ error: "Failed to delete backup" });
     }
   });
+
+  // ==================== SEO TOOLS API ====================
+
+  app.get("/api/seo-tools/scores", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const scores = calculateProductSeoScores(products);
+      const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+      let totalScore = 0;
+      for (const s of scores) {
+        gradeDistribution[s.grade]++;
+        totalScore += s.overallScore;
+      }
+      res.json({
+        scores: scores.sort((a, b) => b.overallScore - a.overallScore),
+        summary: {
+          totalProducts: scores.length,
+          averageScore: scores.length > 0 ? Math.round(totalScore / scores.length) : 0,
+          gradeDistribution,
+        },
+      });
+    } catch (error) {
+      console.error("Error calculating SEO scores:", error);
+      res.status(500).json({ error: "Failed to calculate SEO scores" });
+    }
+  });
+
+  app.get("/api/seo-tools/keywords", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const analysis = analyzeKeywordDensity(products);
+      res.json(analysis);
+    } catch (error) {
+      console.error("Error analyzing keywords:", error);
+      res.status(500).json({ error: "Failed to analyze keywords" });
+    }
+  });
+
+  app.get("/api/seo-tools/duplicate-content", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = detectDuplicateContent(products);
+      res.json(result);
+    } catch (error) {
+      console.error("Error detecting duplicate content:", error);
+      res.status(500).json({ error: "Failed to detect duplicate content" });
+    }
+  });
+
+  app.get("/api/seo-tools/structured-data", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = generateStructuredData(products, shop.shopDomain);
+      res.json(result);
+    } catch (error) {
+      console.error("Error generating structured data:", error);
+      res.status(500).json({ error: "Failed to generate structured data" });
+    }
+  });
+
+  app.get("/api/seo-tools/image-audit", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = auditImages(products);
+      const totalScore = result.reduce((sum, r) => sum + r.score, 0);
+      res.json({
+        results: result.sort((a, b) => a.score - b.score),
+        summary: {
+          totalImages: result.filter(r => r.hasImage).length,
+          missingImages: result.filter(r => !r.hasImage).length,
+          missingAltText: result.filter(r => r.hasImage && r.altTextLength === 0).length,
+          averageScore: result.length > 0 ? Math.round(totalScore / result.length) : 0,
+        },
+      });
+    } catch (error) {
+      console.error("Error auditing images:", error);
+      res.status(500).json({ error: "Failed to audit images" });
+    }
+  });
+
+  app.get("/api/seo-tools/stale-content", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = detectStaleContent(products);
+      res.json(result);
+    } catch (error) {
+      console.error("Error detecting stale content:", error);
+      res.status(500).json({ error: "Failed to detect stale content" });
+    }
+  });
+
+  app.get("/api/seo-tools/link-audit", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = auditLinks(products);
+      res.json({
+        results: result,
+        summary: {
+          productsWithLinks: result.length,
+          totalExternalLinks: result.reduce((sum, r) => sum + r.externalLinks.length, 0),
+          supplierLinks: result.reduce((sum, r) => sum + r.externalLinks.filter(l => l.isSupplierUrl).length, 0),
+          missingNofollow: result.reduce((sum, r) => sum + r.externalLinks.filter(l => !l.hasNofollow && !l.hasSponsored).length, 0),
+        },
+      });
+    } catch (error) {
+      console.error("Error auditing links:", error);
+      res.status(500).json({ error: "Failed to audit links" });
+    }
+  });
+
+  app.get("/api/seo-tools/export", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const scores = calculateProductSeoScores(products);
+      const csv = generateCsvExport(scores, products);
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", "attachment; filename=seo-report.csv");
+      res.send(csv);
+    } catch (error) {
+      console.error("Error exporting SEO data:", error);
+      res.status(500).json({ error: "Failed to export SEO data" });
+    }
+  });
+
+  // ==================== END SEO TOOLS ====================
 
   app.post("/api/backups/:id/restore", async (req, res) => {
     try {
