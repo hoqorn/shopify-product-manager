@@ -85,6 +85,12 @@ Database tables:
   - Restore functionality to revert products to previous state
   - Delete option for managing backup storage
   - Shows timestamp, product count, variant count, and sync type
+- **Product Interlinking**: Internal link suggestion engine:
+  - Analyzes product relatedness via shared type, vendor, keyword overlap, price similarity
+  - Suggests related products with connection strength (0-100%) and reasons
+  - Product cluster visualization by type
+  - Search and strength filters for suggestions
+  - API endpoint: `/api/seo-tools/interlinking`
 - **SEO Settings**: Comprehensive settings management (18 categories):
   - URL & Canonical, Meta Title, Meta Description, Tags
   - Short/Full Description, Specifications, Images
