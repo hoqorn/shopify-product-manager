@@ -348,7 +348,8 @@ function findDuplicateHandles(products: Product[], shopId: string): IssueData[] 
 }
 
 export async function runSeoAudit(shopId: string): Promise<SeoAuditResult> {
-  await storage.clearSeoIssues(shopId);
+  const resolvedKeys = await storage.getResolvedSeoIssueKeys(shopId);
+  await storage.clearUnresolvedSeoIssues(shopId);
 
   const audit = await storage.createSeoAudit({
     shopId,
@@ -378,6 +379,11 @@ export async function runSeoAudit(shopId: string): Promise<SeoAuditResult> {
   let infoCount = 0;
 
   for (const issueData of allIssues) {
+    const key = `${issueData.productId}::${issueData.issueType}`;
+    if (resolvedKeys.has(key)) {
+      continue;
+    }
+
     await storage.createSeoIssue(createIssue(shopId, issueData));
 
     switch (issueData.severity) {

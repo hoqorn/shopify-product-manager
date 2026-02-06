@@ -975,12 +975,14 @@ export async function registerRoutes(
 
         const issues = await storage.getSeoIssues(shop.id);
         const unresolvedIssues = issues.filter((i) => !i.isResolved);
+        const fixableIssues = unresolvedIssues.filter(i => i.issueType !== "description_very_long");
+        
+        const fixableProductIds = new Set(fixableIssues.filter(i => i.productId).map(i => i.productId!));
         let productIdsWithIssues: string[];
         if (selectedProductIds && selectedProductIds.length > 0) {
-          const unresolvedProductIds = new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!));
-          productIdsWithIssues = selectedProductIds.filter(id => unresolvedProductIds.has(id));
+          productIdsWithIssues = selectedProductIds.filter(id => fixableProductIds.has(id));
         } else {
-          productIdsWithIssues = Array.from(new Set(unresolvedIssues.filter(i => i.productId).map(i => i.productId!)));
+          productIdsWithIssues = Array.from(fixableProductIds);
         }
         
         if (productIdsWithIssues.length === 0) {

@@ -52,6 +52,8 @@ export interface IStorage {
   getSeoIssuesByProduct(productId: string): Promise<SeoIssue[]>;
   createSeoIssue(issue: InsertSeoIssue): Promise<SeoIssue>;
   clearSeoIssues(shopId: string): Promise<void>;
+  clearUnresolvedSeoIssues(shopId: string): Promise<void>;
+  getResolvedSeoIssueKeys(shopId: string): Promise<Set<string>>;
   resolveSeoIssue(id: string): Promise<void>;
   getSeoAudits(shopId: string): Promise<SeoAudit[]>;
   getLatestSeoAudit(shopId: string): Promise<SeoAudit | undefined>;
@@ -189,6 +191,17 @@ export class DatabaseStorage implements IStorage {
 
   async clearSeoIssues(shopId: string): Promise<void> {
     await db.delete(seoIssues).where(eq(seoIssues.shopId, shopId));
+  }
+
+  async clearUnresolvedSeoIssues(shopId: string): Promise<void> {
+    await db.delete(seoIssues).where(and(eq(seoIssues.shopId, shopId), eq(seoIssues.isResolved, false)));
+  }
+
+  async getResolvedSeoIssueKeys(shopId: string): Promise<Set<string>> {
+    const resolved = await db.select({ productId: seoIssues.productId, issueType: seoIssues.issueType })
+      .from(seoIssues)
+      .where(and(eq(seoIssues.shopId, shopId), eq(seoIssues.isResolved, true)));
+    return new Set(resolved.map(r => `${r.productId}::${r.issueType}`));
   }
 
   async resolveSeoIssue(id: string): Promise<void> {
