@@ -24,6 +24,16 @@ function getShopify() {
   return shopify;
 }
 
+function createRestClient(session: InstanceType<typeof Session>) {
+  const api = getShopify();
+  return new api.clients.Rest({ session });
+}
+
+function createGraphqlClient(session: InstanceType<typeof Session>) {
+  const api = getShopify();
+  return new api.clients.Graphql({ session });
+}
+
 export { shopify, Session };
 
 export interface ShopifyVariant {
@@ -115,7 +125,7 @@ export async function fetchShopifyProducts(shopDomain: string, accessToken: stri
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
     const allProducts: ShopifyProduct[] = [];
     let pageInfo: string | undefined = undefined;
 
@@ -157,7 +167,7 @@ export async function fetchShopifyLocations(shopDomain: string, accessToken: str
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
     const response = await client.get({ path: "locations" });
     return (response.body as any).locations || [];
   } catch (error) {
@@ -182,7 +192,7 @@ export async function updateShopifyInventory(
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
 
     await client.post({
       path: "inventory_levels/set",
@@ -220,7 +230,7 @@ export async function updateShopifyProduct(
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
 
     const response = await client.put({
       path: `products/${productId}`,
@@ -290,7 +300,7 @@ export async function fetchProductImageId(
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
     const response = await client.get({
       path: `products/${productId}`,
       query: { fields: "images" },
@@ -327,7 +337,7 @@ export async function fetchShopifyCollections(shopDomain: string, accessToken: s
     accessToken,
   });
 
-  const client = new getShopify().clients.Graphql({ session });
+  const client = createGraphqlClient(session);
   const collections: Array<{ id: string; title: string; handle: string; productsCount: number }> = [];
 
   let hasNextPage = true;
@@ -396,7 +406,7 @@ export async function createShopifyCollection(
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
 
     // Create the custom collection
     const response = await client.post({
@@ -494,7 +504,7 @@ export async function replaceProductImage(
       accessToken,
     });
 
-    const client = new getShopify().clients.Rest({ session });
+    const client = createRestClient(session);
 
     // Step 1: Create new image with the new filename (using src URL - Shopify will download it)
     const createResponse = await client.post({
@@ -543,7 +553,7 @@ export async function fetchShopifyCollectionsWithDetails(
     accessToken,
   });
 
-  const client = new getShopify().clients.Graphql({ session });
+  const client = createGraphqlClient(session);
   const collections: Array<{ id: string; title: string; handle: string; bodyHtml: string; productsCount: number; collectionType: 'custom' | 'smart' }> = [];
 
   let hasNextPage = true;
