@@ -115,6 +115,18 @@ export default function SeoAuditPage() {
             ? `Successfully applied AI fixes to ${data.appliedFixes.length} products!`
             : "No products were fixed.",
         });
+      } else if (data.status === "stopped") {
+        if (pollingRef.current) {
+          clearInterval(pollingRef.current);
+          pollingRef.current = null;
+        }
+        setBulkFixing(false);
+        queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+        toast({
+          title: "Bulk Fix Stopped",
+          description: `Stopped after fixing ${data.appliedFixes?.length || 0} products.`,
+        });
       } else if (data.status === "error") {
         if (pollingRef.current) {
           clearInterval(pollingRef.current);
@@ -180,6 +192,15 @@ export default function SeoAuditPage() {
       setBulkFixing(false);
     }
   }, [toast, addLogEntry, pollProgress]);
+
+  const stopBulkFix = useCallback(async () => {
+    try {
+      await fetch("/api/seo/bulk-fix/stop", { method: "POST" });
+      addLogEntry("Stopping bulk fix...", "info");
+    } catch (error) {
+      console.error("Error stopping bulk fix:", error);
+    }
+  }, [addLogEntry]);
 
   const { data: shop, isLoading: shopLoading } = useQuery<Shop | null>({
     queryKey: ["/api/shop"],
@@ -381,6 +402,16 @@ export default function SeoAuditPage() {
             )}
             {bulkFixing ? "Generating..." : "AI Bulk Fix"}
           </Button>
+          {bulkFixing && (
+            <Button
+              onClick={stopBulkFix}
+              variant="destructive"
+              data-testid="button-stop-bulk-fix"
+            >
+              <Square className="w-4 h-4 mr-2" />
+              Stop
+            </Button>
+          )}
           <Button
             onClick={() => runAuditMutation.mutate()}
             disabled={runAuditMutation.isPending}

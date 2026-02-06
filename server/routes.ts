@@ -21,7 +21,7 @@ import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectio
 
 // Progress tracking for bulk fix operations
 interface BulkFixProgress {
-  status: "idle" | "running" | "complete" | "error";
+  status: "idle" | "running" | "complete" | "error" | "stopped";
   current: number;
   total: number;
   batch: number;
@@ -911,6 +911,15 @@ export async function registerRoutes(
     });
   });
 
+  app.post("/api/seo/bulk-fix/stop", (req, res) => {
+    if (bulkFixProgress.status === "running") {
+      bulkFixProgress.status = "stopped";
+      res.json({ success: true, message: "Stop signal sent" });
+    } else {
+      res.json({ success: false, message: "No bulk fix is currently running" });
+    }
+  });
+
   // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
     // Check if already running
@@ -1096,19 +1105,23 @@ export async function registerRoutes(
               addProgressLog(`✗ Error fixing "${product.title}"`, "error");
             }
 
-            // 1 minute delay between products to avoid API rate limits
-            await new Promise(resolve => setTimeout(resolve, 60000));
+            if (bulkFixProgress.status === "stopped") {
+              addProgressLog("Bulk fix stopped by user.", "info");
+              break;
+            }
           }
+
+          if (bulkFixProgress.status === "stopped") break;
 
           addProgressLog(`Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`, "batch");
-
-          if (batchIndex < totalBatches - 1) {
-            await new Promise(resolve => setTimeout(resolve, 500));
-          }
         }
 
-        bulkFixProgress.status = "complete";
-        addProgressLog(`Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "success");
+        if (bulkFixProgress.status === "stopped") {
+          addProgressLog(`Stopped. Fixed ${appliedCount} of ${totalProducts} products before stopping${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "info");
+        } else {
+          bulkFixProgress.status = "complete";
+          addProgressLog(`Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "success");
+        }
 
       } catch (error) {
         console.error("Error in bulk fix:", error);
