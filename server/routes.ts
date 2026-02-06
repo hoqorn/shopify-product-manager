@@ -15,7 +15,7 @@ import {
   fetchProductImageId,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
-import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport } from "./seo-tools";
+import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport, analyzeInterlinking } from "./seo-tools";
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
@@ -1676,6 +1676,19 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error exporting SEO data:", error);
       res.status(500).json({ error: "Failed to export SEO data" });
+    }
+  });
+
+  app.get("/api/seo-tools/interlinking", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+      const products = await storage.getProducts(shop.id);
+      const result = analyzeInterlinking(products);
+      res.json(result);
+    } catch (error) {
+      console.error("Error analyzing interlinking:", error);
+      res.status(500).json({ error: "Failed to analyze interlinking" });
     }
   });
 

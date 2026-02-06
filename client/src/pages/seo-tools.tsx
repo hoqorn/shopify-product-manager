@@ -9,13 +9,13 @@ import { useToast } from "@/hooks/use-toast";
 import {
   BarChart3, Search, FileText, Image, Clock, Link2, Download, AlertTriangle,
   CheckCircle, XCircle, Copy, ChevronDown, ChevronUp, TrendingUp, Shield,
-  Type, Globe, RefreshCw,
+  Type, Globe, RefreshCw, GitBranch, ArrowRight, Layers,
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Shop } from "@shared/schema";
 
-type TabId = "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "export";
+type TabId = "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof BarChart3; description: string }> = [
   { id: "scores", label: "SEO Scores", icon: BarChart3, description: "Product SEO grades" },
@@ -25,6 +25,7 @@ const tabs: Array<{ id: TabId; label: string; icon: typeof BarChart3; descriptio
   { id: "images", label: "Images", icon: Image, description: "Image optimization" },
   { id: "stale", label: "Freshness", icon: Clock, description: "Stale content" },
   { id: "links", label: "Links", icon: Link2, description: "Link health" },
+  { id: "interlink", label: "Interlinking", icon: GitBranch, description: "Product connections" },
   { id: "export", label: "Export", icon: Download, description: "CSV reports" },
 ];
 
@@ -679,6 +680,210 @@ function LinksTab() {
   );
 }
 
+function StrengthBar({ strength }: { strength: number }) {
+  const color = strength >= 70 ? "bg-green-500" : strength >= 45 ? "bg-blue-500" : "bg-yellow-500";
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${strength}%` }} />
+      </div>
+      <span className="text-xs text-muted-foreground w-8 text-right shrink-0">{strength}%</span>
+    </div>
+  );
+}
+
+function InterlinkingTab() {
+  const [search, setSearch] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [minStrength, setMinStrength] = useState<string>("all");
+
+  const { data, isLoading, isError } = useQuery<{
+    suggestions: Array<{
+      productId: string;
+      title: string;
+      imageUrl: string | null;
+      productType: string | null;
+      vendor: string | null;
+      relatedProducts: Array<{
+        productId: string;
+        title: string;
+        imageUrl: string | null;
+        handle: string | null;
+        strength: number;
+        reasons: string[];
+      }>;
+      linkCount: number;
+    }>;
+    summary: {
+      totalProducts: number;
+      productsWithLinks: number;
+      totalSuggestions: number;
+      averageConnections: number;
+      clusters: Array<{ name: string; count: number; productIds: string[] }>;
+    };
+  }>({ queryKey: ["/api/seo-tools/interlinking"] });
+
+  const filtered = useMemo(() => {
+    if (!data?.suggestions) return [];
+    return data.suggestions.filter(s => {
+      if (search && !s.title.toLowerCase().includes(search.toLowerCase())) return false;
+      if (minStrength !== "all") {
+        const threshold = parseInt(minStrength);
+        if (!s.relatedProducts.some(r => r.strength >= threshold)) return false;
+      }
+      return true;
+    });
+  }, [data?.suggestions, search, minStrength]);
+
+  const toggleExpand = (id: string) => {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div>;
+  if (isError) return <Card><CardContent className="p-6 text-center"><AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" /><p className="text-sm text-muted-foreground">Failed to load interlinking data. Please try again later.</p></CardContent></Card>;
+
+  const summary = data?.summary;
+  const clusters = summary?.clusters || [];
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Products Linked</div>
+            <div className="text-2xl font-bold mt-1" data-testid="text-products-linked">{summary?.productsWithLinks || 0}</div>
+            <div className="text-xs text-muted-foreground">of {summary?.totalProducts || 0} total</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Total Suggestions</div>
+            <div className="text-2xl font-bold mt-1" data-testid="text-total-suggestions">{summary?.totalSuggestions || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Avg Connections</div>
+            <div className="text-2xl font-bold mt-1" data-testid="text-avg-connections">{summary?.averageConnections || 0}</div>
+            <div className="text-xs text-muted-foreground">per product</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-muted-foreground">Product Clusters</div>
+            <div className="text-2xl font-bold mt-1" data-testid="text-cluster-count">{clusters.length}</div>
+            <div className="text-xs text-muted-foreground">groups found</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {clusters.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> Product Clusters</CardTitle>
+            <CardDescription>Groups of related products by type</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex gap-2 flex-wrap">
+              {clusters.slice(0, 12).map(cluster => (
+                <Badge key={cluster.name} variant="secondary" data-testid={`badge-cluster-${cluster.name}`}>
+                  {cluster.name} ({cluster.count})
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-interlink" />
+        </div>
+        <Select value={minStrength} onValueChange={setMinStrength}>
+          <SelectTrigger className="w-[180px]" data-testid="select-strength-filter">
+            <SelectValue placeholder="All Strengths" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Strengths</SelectItem>
+            <SelectItem value="70">Strong (70%+)</SelectItem>
+            <SelectItem value="45">Medium (45%+)</SelectItem>
+            <SelectItem value="25">Weak (25%+)</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="text-sm text-muted-foreground">{filtered.length} products with suggestions</div>
+
+      <div className="space-y-2">
+        {filtered.map(suggestion => (
+          <Card key={suggestion.productId}>
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0">
+                  <GitBranch className="w-4 h-4 text-muted-foreground" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-medium text-sm truncate" data-testid={`text-interlink-product-${suggestion.productId}`}>{suggestion.title}</h4>
+                    <Badge variant="secondary">{suggestion.linkCount} link{suggestion.linkCount !== 1 ? "s" : ""}</Badge>
+                  </div>
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                    {suggestion.productType && <span>{suggestion.productType}</span>}
+                    {suggestion.vendor && <span>{suggestion.vendor}</span>}
+                  </div>
+                  <Button variant="ghost" size="sm" className="mt-2 text-muted-foreground" onClick={() => toggleExpand(suggestion.productId)} data-testid={`button-expand-interlink-${suggestion.productId}`}>
+                    {expanded.has(suggestion.productId) ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
+                    {expanded.has(suggestion.productId) ? "Hide" : "Show"} connections
+                  </Button>
+                  {expanded.has(suggestion.productId) && (
+                    <div className="mt-3 space-y-2">
+                      {suggestion.relatedProducts.map(related => (
+                        <div key={related.productId} className="border rounded-md p-3">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
+                              <span className="text-sm font-medium truncate">{related.title}</span>
+                            </div>
+                          </div>
+                          <StrengthBar strength={related.strength} />
+                          <div className="flex gap-1.5 flex-wrap mt-2">
+                            {related.reasons.map((reason, idx) => (
+                              <Badge key={idx} variant="outline" className="text-xs">
+                                {reason}
+                              </Badge>
+                            ))}
+                          </div>
+                          {related.handle && (
+                            <div className="text-xs text-muted-foreground mt-1">/products/{related.handle}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+        {filtered.length === 0 && (
+          <Card>
+            <CardContent className="p-6 text-center">
+              <GitBranch className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
+              <p className="text-sm text-muted-foreground">No interlinking suggestions found matching your filters.</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ExportTab() {
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
@@ -774,6 +979,7 @@ export default function SeoToolsPage() {
       case "images": return <ImagesTab />;
       case "stale": return <StaleContentTab />;
       case "links": return <LinksTab />;
+      case "interlink": return <InterlinkingTab />;
       case "export": return <ExportTab />;
     }
   };

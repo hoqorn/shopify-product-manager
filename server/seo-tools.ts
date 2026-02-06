@@ -742,6 +742,170 @@ export function auditLinks(products: Product[]): LinkAuditResult[] {
   return results;
 }
 
+export interface InterlinkSuggestion {
+  productId: string;
+  title: string;
+  imageUrl: string | null;
+  productType: string | null;
+  vendor: string | null;
+  relatedProducts: Array<{
+    productId: string;
+    title: string;
+    imageUrl: string | null;
+    handle: string | null;
+    strength: number;
+    reasons: string[];
+  }>;
+  linkCount: number;
+}
+
+export interface InterlinkingResult {
+  suggestions: InterlinkSuggestion[];
+  summary: {
+    totalProducts: number;
+    productsWithLinks: number;
+    totalSuggestions: number;
+    averageConnections: number;
+    clusters: Array<{
+      name: string;
+      count: number;
+      productIds: string[];
+    }>;
+  };
+}
+
+export function analyzeInterlinking(products: Product[]): InterlinkingResult {
+  const suggestions: InterlinkSuggestion[] = [];
+
+  const productKeywords = products.map(p => {
+    const desc = stripHtml(p.description || "");
+    const titleWords = getWords(p.title || "").filter(w => !STOP_WORDS.has(w) && w.length > 2);
+    const descWords = getWords(desc).filter(w => !STOP_WORDS.has(w) && w.length > 2);
+    const handleWords = (p.handle || "").split("-").filter(w => w.length > 2);
+    const allKeywords = new Set([...titleWords, ...descWords.slice(0, 50), ...handleWords]);
+    return {
+      product: p,
+      titleWords,
+      keywords: allKeywords,
+      type: (p.productType || "").toLowerCase().trim(),
+      vendor: (p.vendor || "").toLowerCase().trim(),
+    };
+  });
+
+  for (let i = 0; i < productKeywords.length; i++) {
+    const source = productKeywords[i];
+    const related: InterlinkSuggestion["relatedProducts"] = [];
+
+    for (let j = 0; j < productKeywords.length; j++) {
+      if (i === j) continue;
+      const target = productKeywords[j];
+
+      let strength = 0;
+      const reasons: string[] = [];
+
+      if (source.type && target.type && source.type === target.type) {
+        strength += 30;
+        reasons.push(`Same product type: ${source.product.productType}`);
+      }
+
+      if (source.vendor && target.vendor && source.vendor === target.vendor) {
+        strength += 20;
+        reasons.push(`Same vendor: ${source.product.vendor}`);
+      }
+
+      const srcTitle = source.titleWords;
+      const tgtTitle = target.titleWords;
+      if (srcTitle.length > 0 && tgtTitle.length > 0) {
+        const shared = srcTitle.filter(w => tgtTitle.includes(w));
+        if (shared.length > 0) {
+          const overlap = shared.length / Math.min(srcTitle.length, tgtTitle.length);
+          const bonus = Math.round(overlap * 25);
+          strength += bonus;
+          if (shared.length >= 2) {
+            reasons.push(`Shared title keywords: ${shared.slice(0, 3).join(", ")}`);
+          }
+        }
+      }
+
+      if (source.keywords.size > 0 && target.keywords.size > 0) {
+        const srcArr = Array.from(source.keywords);
+        const tgtArr = Array.from(target.keywords);
+        const intersection = srcArr.filter(w => target.keywords.has(w));
+        const union = new Set(srcArr.concat(tgtArr));
+        const sim = union.size > 0 ? intersection.length / union.size : 0;
+        if (sim > 0.1) {
+          const bonus = Math.round(sim * 25);
+          strength += bonus;
+          if (sim > 0.2) {
+            reasons.push(`${intersection.length} shared keywords (${Math.round(sim * 100)}% overlap)`);
+          }
+        }
+      }
+
+      const srcPrice = parseFloat(source.product.price || "0");
+      const tgtPrice = parseFloat(target.product.price || "0");
+      if (srcPrice > 0 && tgtPrice > 0) {
+        const ratio = Math.min(srcPrice, tgtPrice) / Math.max(srcPrice, tgtPrice);
+        if (ratio > 0.5 && ratio < 1) {
+          strength += 5;
+          reasons.push("Similar price range");
+        }
+      }
+
+      if (strength >= 25 && reasons.length > 0) {
+        related.push({
+          productId: target.product.id,
+          title: target.product.title,
+          imageUrl: target.product.imageUrl,
+          handle: target.product.handle,
+          strength: Math.min(100, strength),
+          reasons,
+        });
+      }
+    }
+
+    related.sort((a, b) => b.strength - a.strength);
+    const topRelated = related.slice(0, 10);
+
+    suggestions.push({
+      productId: source.product.id,
+      title: source.product.title,
+      imageUrl: source.product.imageUrl,
+      productType: source.product.productType,
+      vendor: source.product.vendor,
+      relatedProducts: topRelated,
+      linkCount: topRelated.length,
+    });
+  }
+
+  suggestions.sort((a, b) => b.linkCount - a.linkCount);
+
+  const clusterMap = new Map<string, string[]>();
+  for (const pk of productKeywords) {
+    const key = pk.type || "uncategorized";
+    if (!clusterMap.has(key)) clusterMap.set(key, []);
+    clusterMap.get(key)!.push(pk.product.id);
+  }
+  const clusters = Array.from(clusterMap.entries())
+    .map(([name, productIds]) => ({ name: name || "Uncategorized", count: productIds.length, productIds }))
+    .filter(c => c.count > 1)
+    .sort((a, b) => b.count - a.count);
+
+  const productsWithLinks = suggestions.filter(s => s.linkCount > 0).length;
+  const totalSuggestions = suggestions.reduce((sum, s) => sum + s.linkCount, 0);
+
+  return {
+    suggestions,
+    summary: {
+      totalProducts: products.length,
+      productsWithLinks,
+      totalSuggestions,
+      averageConnections: products.length > 0 ? Math.round((totalSuggestions / products.length) * 10) / 10 : 0,
+      clusters,
+    },
+  };
+}
+
 export function generateCsvExport(
   scores: ProductSeoScore[],
   products: Product[]
