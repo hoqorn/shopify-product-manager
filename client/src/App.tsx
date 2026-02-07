@@ -86,7 +86,7 @@ function AppRouter() {
 
 function AppNavigation() {
   const [location, navigate] = useLocation();
-  const [isSideNavExpanded, setSideNavExpanded] = useState(true);
+  const [isSideNavExpanded, setSideNavExpanded] = useState(false);
 
   const isActive = (path: string) => {
     if (path === "/") return location === "/";
