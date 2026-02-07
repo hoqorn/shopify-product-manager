@@ -64,165 +64,7 @@ function AuditTab() {
   const [searchTerm, setSearchTerm] = useState("");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
-  const [bulkFixing, setBulkFixing] = useState(false);
-  const [bulkFixProgress, setBulkFixProgress] = useState({ 
-    current: 0, 
-    total: 0, 
-    status: "",
-    batch: 0,
-    totalBatches: 0
-  });
-  const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
-  const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
-  const [showFixes, setShowFixes] = useState(false);
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
-  const logContainerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (logContainerRef.current) {
-      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
-    }
-  }, [progressLog]);
-
-  const addLogEntry = useCallback((message: string, type: LogEntry["type"]) => {
-    setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
-  }, []);
-
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  const lastLogIndexRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
-    };
-  }, []);
-
-  const pollProgress = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/seo/bulk-fix/progress?lastLogIndex=${lastLogIndexRef.current}`);
-      if (!response.ok) return;
-      
-      const data = await response.json();
-      
-      setBulkFixProgress({
-        current: data.current,
-        total: data.total,
-        status: data.status === "running" ? "Processing..." : data.status,
-        batch: data.batch,
-        totalBatches: data.totalBatches,
-      });
-
-      if (data.logs && data.logs.length > 0) {
-        for (const log of data.logs) {
-          addLogEntry(log.message, log.type);
-        }
-        lastLogIndexRef.current = data.lastLogIndex;
-      }
-
-      if (data.appliedFixes && data.appliedFixes.length > 0) {
-        setAppliedFixes(data.appliedFixes);
-      }
-
-      if (data.status === "complete") {
-        if (pollingRef.current) {
-          clearInterval(pollingRef.current);
-          pollingRef.current = null;
-        }
-        setBulkFixing(false);
-        queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
-        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
-        toast({
-          title: "Bulk Fix Complete",
-          description: data.appliedFixes?.length > 0
-            ? `Successfully applied AI fixes to ${data.appliedFixes.length} products!`
-            : "No products were fixed.",
-        });
-      } else if (data.status === "stopped") {
-        if (pollingRef.current) {
-          clearInterval(pollingRef.current);
-          pollingRef.current = null;
-        }
-        setBulkFixing(false);
-        queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
-        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
-        toast({
-          title: "Bulk Fix Stopped",
-          description: `Stopped after fixing ${data.appliedFixes?.length || 0} products.`,
-        });
-      } else if (data.status === "error") {
-        if (pollingRef.current) {
-          clearInterval(pollingRef.current);
-          pollingRef.current = null;
-        }
-        setBulkFixing(false);
-        toast({
-          title: "Bulk Fix Error",
-          description: data.error || "An error occurred.",
-          variant: "destructive",
-        });
-      }
-    } catch (error) {
-      console.error("Error polling progress:", error);
-    }
-  }, [toast, addLogEntry]);
-
-  const runBulkFix = useCallback(async (selectedProductIds?: string[]) => {
-    setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0, status: "Starting...", batch: 0, totalBatches: 0 });
-    setAppliedFixes([]);
-    setProgressLog([]);
-    setShowFixes(true);
-    lastLogIndexRef.current = 0;
-    
-    addLogEntry("Starting AI Bulk Fix...", "info");
-
-    try {
-      const body = selectedProductIds ? JSON.stringify({ productIds: selectedProductIds }) : undefined;
-      const response = await fetch("/api/seo/bulk-fix", { 
-        method: "POST",
-        headers: body ? { "Content-Type": "application/json" } : undefined,
-        body,
-      });
-      const data = await response.json();
-      
-      if (!response.ok) {
-        if (response.status === 409) {
-          addLogEntry("Bulk fix is already running. Connecting to progress...", "info");
-        } else {
-          throw new Error(data.error || "Failed to start bulk fix");
-        }
-      } else {
-        addLogEntry("Connected! Waiting for first product...", "info");
-      }
-      
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
-      pollingRef.current = setInterval(pollProgress, 500);
-      
-      pollProgress();
-      
-    } catch (error) {
-      addLogEntry("Failed to start AI bulk fix", "error");
-      toast({
-        title: "Bulk Fix Failed",
-        description: error instanceof Error ? error.message : "Failed to start. Please try again.",
-        variant: "destructive",
-      });
-      setBulkFixing(false);
-    }
-  }, [toast, addLogEntry, pollProgress]);
-
-  const stopBulkFix = useCallback(async () => {
-    try {
-      await fetch("/api/seo/bulk-fix/stop", { method: "POST" });
-      addLogEntry("Stopping bulk fix...", "info");
-    } catch (error) {
-      console.error("Error stopping bulk fix:", error);
-    }
-  }, [addLogEntry]);
 
   const { data: issues, isLoading: issuesLoading } = useQuery<SeoIssue[]>({
     queryKey: ["/api/seo/issues"],
@@ -264,6 +106,14 @@ function AuditTab() {
   });
 
   const unresolvedIssues = issues?.filter((issue) => !issue.isResolved) || [];
+
+  const allProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const issue of unresolvedIssues) {
+      if (issue.productId) ids.add(issue.productId);
+    }
+    return Array.from(ids);
+  }, [unresolvedIssues]);
 
   const selectedProductIds = useMemo(() => {
     if (selectedIssueIds.size === 0) return [];
@@ -316,12 +166,6 @@ function AuditTab() {
     } else {
       setSelectedIssueIds(new Set(filteredIssues.map(i => i.id)));
     }
-  };
-
-  const handleFixSelected = () => {
-    if (selectedProductIds.length === 0) return;
-    runBulkFix(selectedProductIds);
-    setSelectedIssueIds(new Set());
   };
 
   const handleResolveSelected = async () => {
@@ -381,31 +225,11 @@ function AuditTab() {
   return (
     <div className="space-y-4">
       <div className="flex-between" style={{ justifyContent: 'flex-end' }}>
-        <div className="flex-gap">
-          <Button
-            kind="secondary"
-            size="md"
-            onClick={() => runBulkFix()}
-            disabled={bulkFixing || !filteredIssues?.length}
-            data-testid="button-bulk-fix"
-            renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-          >
-            {bulkFixing ? "Generating..." : "AI Bulk Fix"}
-          </Button>
-          {bulkFixing && (
-            <Button
-              kind="danger"
-              size="md"
-              onClick={stopBulkFix}
-              data-testid="button-stop-bulk-fix"
-              renderIcon={() => <Square className="w-4 h-4" />}
-            >
-              Stop
-            </Button>
-          )}
+        <div className="flex-gap" style={{ alignItems: 'flex-start' }}>
+          <BulkFixButton productIds={allProductIds} label="AI Bulk Fix All" />
           <Button
             kind="primary"
-            size="md"
+            size="sm"
             onClick={() => runAuditMutation.mutate()}
             disabled={runAuditMutation.isPending}
             data-testid="button-run-audit"
@@ -457,96 +281,6 @@ function AuditTab() {
             </div>
           </Tile>
         </div>
-      )}
-
-      {showFixes && (
-        <Tile>
-          <div className="mb-3">
-            <h4 className="section-title flex-gap">
-              <Wand2 className="w-5 h-5" />
-              AI Bulk Fix Progress
-            </h4>
-            <p className="text-secondary text-sm">
-              {bulkFixing
-                ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
-                : `${appliedFixes.length} products fixed and saved to Shopify!`}
-            </p>
-          </div>
-          <div className="space-y-4">
-            <div>
-              <ProgressBar
-                value={
-                  bulkFixProgress.total > 0
-                    ? (bulkFixProgress.current / bulkFixProgress.total) * 100
-                    : 0
-                }
-                label={`${bulkFixProgress.current} / ${bulkFixProgress.total} products`}
-                helperText={bulkFixProgress.totalBatches > 0 ? `Batch ${bulkFixProgress.batch} of ${bulkFixProgress.totalBatches}` : undefined}
-              />
-            </div>
-
-            <div>
-              <h4 className="font-medium text-sm mb-2">Progress Log</h4>
-              <div 
-                ref={logContainerRef}
-                className="progress-log"
-                data-testid="progress-log"
-              >
-                {progressLog.length === 0 ? (
-                  <p className="text-secondary text-center" style={{ padding: '2rem 0' }}>
-                    {bulkFixing ? "Starting..." : "Click 'AI Bulk Fix' to begin"}
-                  </p>
-                ) : (
-                  progressLog.map((entry, index) => (
-                    <div 
-                      key={index} 
-                      className={`progress-log-entry ${entry.type}`}
-                    >
-                      <span style={{ opacity: 0.5, marginRight: '0.5rem' }}>
-                        {entry.timestamp.toLocaleTimeString()}
-                      </span>
-                      {entry.message}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {appliedFixes.length > 0 && !bulkFixing && (
-              <div>
-                <h4 className="font-medium text-sm flex-gap mb-2">
-                  <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />
-                  Fixed Products ({appliedFixes.length})
-                </h4>
-                <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
-                  {appliedFixes.slice(0, 20).map((fix, index) => (
-                    <div
-                      key={index}
-                      className="flex-between"
-                      style={{ padding: '0.5rem', borderBottom: '1px solid var(--cds-border-subtle)', fontSize: '0.75rem' }}
-                      data-testid={`applied-fix-${index}`}
-                    >
-                      <span className="font-medium truncate">{fix.product}</span>
-                      <div className="flex-gap">
-                        <Tag type="cyan" size="sm">Title</Tag>
-                        <Tag type="cyan" size="sm">Handle</Tag>
-                        <Tag type="cyan" size="sm">Alt</Tag>
-                        {fix.fixes.imageFilename && (
-                          <Tag type="cyan" size="sm">File</Tag>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  {appliedFixes.length > 20 && (
-                    <p className="text-secondary text-center text-xs" style={{ padding: '0.25rem' }}>
-                      +{appliedFixes.length - 20} more products fixed
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        </Tile>
       )}
 
       <Tile>
@@ -607,7 +341,7 @@ function AuditTab() {
             </p>
           </div>
           {selectedIssueIds.size > 0 && (
-            <div className="flex-gap">
+            <div className="flex-gap" style={{ alignItems: 'flex-start' }}>
               <Button
                 kind="secondary"
                 size="sm"
@@ -618,16 +352,7 @@ function AuditTab() {
               >
                 Resolve Selected
               </Button>
-              <Button
-                kind="primary"
-                size="sm"
-                onClick={handleFixSelected}
-                disabled={bulkFixing}
-                data-testid="button-fix-selected"
-                renderIcon={() => <Wand2 className="w-4 h-4" />}
-              >
-                Fix Selected ({selectedProductIds.length})
-              </Button>
+              <BulkFixButton productIds={selectedProductIds} label={`Fix Selected (${selectedProductIds.length})`} />
             </div>
           )}
         </div>
