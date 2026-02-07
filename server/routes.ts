@@ -1774,8 +1774,11 @@ export async function registerRoutes(
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
 
-      const products = await storage.getProducts(shop.id);
-      if (products.length === 0) return res.status(400).json({ error: "No products found. Sync products first." });
+      const allProducts = await storage.getProducts(shop.id);
+      if (allProducts.length === 0) return res.status(400).json({ error: "No products found. Sync products first." });
+
+      const limit = req.body?.limit ? Math.min(Math.max(1, parseInt(req.body.limit)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
 
       const allSettings = await storage.getSettings(shop.id);
       const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;

@@ -88,14 +88,18 @@ function AiAgentTab() {
   const [rawResponse, setRawResponse] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const runAnalysis = async () => {
+  const runAnalysis = async (limit?: number) => {
     setAnalyzing(true);
     setReport(null);
     setRawResponse("");
     setError(null);
 
     try {
-      const response = await fetch("/api/seo/ai-agent", { method: "POST" });
+      const response = await fetch("/api/seo/ai-agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(limit ? { limit } : {}),
+      });
 
       if (!response.ok) {
         let errMsg = "Failed to run analysis";
@@ -213,15 +217,26 @@ function AiAgentTab() {
               ChatGPT analyzes all your SEO data across every category and gives you a prioritized improvement plan
             </p>
           </div>
-          <Button
-            kind="primary"
-            size="md"
-            onClick={runAnalysis}
-            disabled={analyzing}
-            renderIcon={() => analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-          >
-            {analyzing ? "Analyzing..." : "Run AI Analysis"}
-          </Button>
+          <div className="flex-gap">
+            <Button
+              kind="secondary"
+              size="md"
+              onClick={() => runAnalysis(2)}
+              disabled={analyzing}
+              renderIcon={() => analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bot className="w-4 h-4" />}
+            >
+              Quick Test (2 Products)
+            </Button>
+            <Button
+              kind="primary"
+              size="md"
+              onClick={() => runAnalysis()}
+              disabled={analyzing}
+              renderIcon={() => analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            >
+              {analyzing ? "Analyzing..." : "Run Full Analysis"}
+            </Button>
+          </div>
         </div>
       </Tile>
 
@@ -246,7 +261,7 @@ function AiAgentTab() {
             <AlertTriangle style={{ color: '#da1e28' }} />
             <h3>Analysis Failed</h3>
             <p>{error}</p>
-            <Button kind="secondary" size="sm" onClick={runAnalysis}>Try Again</Button>
+            <Button kind="secondary" size="sm" onClick={() => runAnalysis()}>Try Again</Button>
           </div>
         </Tile>
       )}
@@ -363,7 +378,7 @@ function AiAgentTab() {
           )}
 
           <div style={{ textAlign: 'right' }}>
-            <Button kind="ghost" size="sm" onClick={runAnalysis}>
+            <Button kind="ghost" size="sm" onClick={() => runAnalysis()}>
               <RefreshCw className="w-4 h-4" style={{ marginRight: '0.5rem' }} />
               Re-run Analysis
             </Button>
