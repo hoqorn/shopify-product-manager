@@ -12,11 +12,11 @@ export function SyncHistory({ logs, isLoading }: SyncHistoryProps) {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "success":
-        return <CheckCircle2 size={16} style={{ color: 'var(--cds-support-success)' }} />;
+        return <CheckCircle2 size={16} style={{ color: '#0e6027' }} />;
       case "failed":
-        return <XCircle size={16} style={{ color: 'var(--cds-support-error)' }} />;
+        return <XCircle size={16} style={{ color: '#da1e28' }} />;
       case "pending":
-        return <Clock size={16} style={{ color: 'var(--cds-support-warning)' }} />;
+        return <Clock size={16} style={{ color: '#8e6a00' }} />;
       default:
         return <RefreshCw size={16} className="text-secondary" />;
     }
@@ -29,9 +29,9 @@ export function SyncHistory({ logs, isLoading }: SyncHistoryProps) {
       case "failed":
         return <Tag type="red" size="sm">Failed</Tag>;
       case "pending":
-        return <Tag type="warm-gray" size="sm">Pending</Tag>;
+        return <Tag type="cool-gray" size="sm">Pending</Tag>;
       default:
-        return <Tag type="warm-gray" size="sm">{status}</Tag>;
+        return <Tag type="cool-gray" size="sm">{status}</Tag>;
     }
   };
 

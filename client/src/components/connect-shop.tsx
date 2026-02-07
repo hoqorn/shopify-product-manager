@@ -78,7 +78,7 @@ export function ConnectShop({ shop, onConnect, isConnecting }: ConnectShopProps)
             background: 'var(--cds-layer-01)',
             borderRadius: '4px',
             fontSize: '0.875rem',
-            color: 'var(--cds-text-secondary)',
+            color: '#525252',
           }}>
             .myshopify.com
           </span>

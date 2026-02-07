@@ -296,7 +296,7 @@ export default function ApiIntegrations() {
             This provides secure API key management and automatic configuration.
           </p>
           <div className="space-y-4">
-            <p className="font-medium" style={{ color: 'var(--cds-text-primary)' }}>To add a new integration:</p>
+            <p className="font-medium" style={{ color: '#161616' }}>To add a new integration:</p>
             <ol style={{ listStyleType: 'decimal', paddingLeft: '1.5rem' }} className="space-y-4">
               <li>Open the Replit Tools panel</li>
               <li>Navigate to "Integrations"</li>

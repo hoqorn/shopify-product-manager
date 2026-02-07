@@ -6,7 +6,7 @@ export default function NotFound() {
     <div className="empty-state">
       <Tile>
         <div className="flex-gap mb-3">
-          <AlertCircle className="h-8 w-8" style={{ color: 'var(--cds-support-error)' }} />
+          <AlertCircle className="h-8 w-8" style={{ color: '#da1e28' }} />
           <h1 style={{ fontSize: '1.5rem', fontWeight: 600 }}>404 Page Not Found</h1>
         </div>
         <p className="text-secondary text-sm mt-4">

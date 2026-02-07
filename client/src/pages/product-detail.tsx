@@ -252,11 +252,11 @@ export default function ProductDetail() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4" style={{ color: "var(--cds-support-error)" }} />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: "#da1e28" }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4" style={{ color: "var(--cds-support-warning)" }} />;
+        return <AlertCircle className="w-4 h-4" style={{ color: "#8e6a00" }} />;
       case "info":
-        return <Info className="w-4 h-4" style={{ color: "var(--cds-support-info)" }} />;
+        return <Info className="w-4 h-4" style={{ color: "#0043ce" }} />;
       default:
         return null;
     }
@@ -267,7 +267,7 @@ export default function ProductDetail() {
       case "critical":
         return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Tag type="warm-gray" size="sm">Warning</Tag>;
+        return <Tag type="purple" size="sm">Warning</Tag>;
       case "info":
         return <Tag type="blue" size="sm">Info</Tag>;
       default:
@@ -382,7 +382,7 @@ export default function ProductDetail() {
         <Tile style={{ background: "var(--cds-layer-02)" }}>
           <div className="flex-between">
             <div className="flex-gap">
-              <Globe className="w-5 h-5" style={{ color: "var(--cds-interactive)" }} />
+              <Globe className="w-5 h-5" style={{ color: "#0043ce" }} />
               <div>
                 <p className="font-medium text-sm">Preview URL</p>
                 <p className="text-xs text-secondary truncate" style={{ maxWidth: "20rem" }}>{previewUrl}</p>
@@ -550,7 +550,7 @@ export default function ProductDetail() {
               </div>
             ) : (
               <div className="text-center" style={{ padding: "1.5rem" }}>
-                <CheckCircle className="w-10 h-10 mx-auto mb-2" style={{ color: "var(--cds-interactive)", display: "block", margin: "0 auto 0.5rem" }} />
+                <CheckCircle className="w-10 h-10 mx-auto mb-2" style={{ color: "#0043ce", display: "block", margin: "0 auto 0.5rem" }} />
                 <p className="text-secondary">This product has no SEO issues.</p>
               </div>
             )}
@@ -800,10 +800,10 @@ export default function ProductDetail() {
                     <div className="description-compare">
                       <div>
                         <div className="text-xs font-medium text-secondary flex-gap mb-1">
-                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--cds-support-error)", display: "inline-block" }} />
+                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#da1e28", display: "inline-block" }} />
                           Before
                         </div>
-                        <div className="text-sm" style={{ background: "var(--cds-support-error-inverse, #fff1f1)", padding: "0.75rem", borderRadius: "4px", border: "1px solid var(--cds-support-error)", wordBreak: "break-all" }}>
+                        <div className="text-sm" style={{ background: "var(--cds-support-error-inverse, #fff1f1)", padding: "0.75rem", borderRadius: "4px", border: "1px solid #da1e28", wordBreak: "break-all" }}>
                           {change.field === "description"
                             ? stripHtml(change.before).substring(0, 200) || "(empty)"
                             : change.before || "(empty)"}
@@ -813,10 +813,10 @@ export default function ProductDetail() {
 
                       <div>
                         <div className="text-xs font-medium text-secondary flex-gap mb-1">
-                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--cds-interactive)", display: "inline-block" }} />
+                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "#0043ce", display: "inline-block" }} />
                           After
                         </div>
-                        <div className="text-sm" style={{ background: "var(--cds-support-success-inverse, #defbe6)", padding: "0.75rem", borderRadius: "4px", border: "1px solid var(--cds-support-success)", wordBreak: "break-all" }}>
+                        <div className="text-sm" style={{ background: "var(--cds-support-success-inverse, #defbe6)", padding: "0.75rem", borderRadius: "4px", border: "1px solid #0e6027", wordBreak: "break-all" }}>
                           {change.after}
                         </div>
                       </div>

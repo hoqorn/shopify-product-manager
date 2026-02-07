@@ -70,7 +70,7 @@ export function ProductTable({
       case "active":
         return <Tag type="green" size="sm">Active</Tag>;
       case "draft":
-        return <Tag type="warm-gray" size="sm">Draft</Tag>;
+        return <Tag type="cool-gray" size="sm">Draft</Tag>;
       case "archived":
         return <Tag type="cool-gray" size="sm">Archived</Tag>;
       default:
@@ -84,7 +84,7 @@ export function ProductTable({
       return <Tag type="red" size="sm">Out of stock</Tag>;
     }
     if (qty < 10) {
-      return <Tag type="warm-gray" size="sm">Low stock</Tag>;
+      return <Tag type="teal" size="sm">Low stock</Tag>;
     }
     return <Tag type="green" size="sm">In stock</Tag>;
   };

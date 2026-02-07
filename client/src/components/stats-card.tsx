@@ -25,8 +25,8 @@ export function StatsCard({ title, value, subtitle, icon: Icon, trend }: StatsCa
           <span
             style={{
               fontSize: '0.875rem',
-              fontWeight: 500,
-              color: trend.isPositive ? 'var(--cds-support-success)' : 'var(--cds-support-error)',
+              fontWeight: 600,
+              color: trend.isPositive ? '#0e6027' : '#da1e28',
             }}
           >
             {trend.isPositive ? "+" : ""}{trend.value}% from last sync
@@ -34,7 +34,7 @@ export function StatsCard({ title, value, subtitle, icon: Icon, trend }: StatsCa
         )}
       </div>
       <div className="stat-icon">
-        <Icon size={24} style={{ color: 'var(--cds-interactive)' }} />
+        <Icon size={24} style={{ color: '#0043ce' }} />
       </div>
     </Tile>
   );

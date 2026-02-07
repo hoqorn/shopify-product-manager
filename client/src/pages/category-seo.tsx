@@ -261,7 +261,7 @@ export default function CategorySeo() {
                     key={collection.id}
                     style={{
                       cursor: 'pointer',
-                      border: isSelected ? '2px solid var(--cds-interactive)' : undefined,
+                      border: isSelected ? '2px solid #0043ce' : undefined,
                       background: isSelected ? 'var(--cds-highlight)' : undefined,
                       padding: '0.75rem 1rem',
                     }}
@@ -318,7 +318,7 @@ export default function CategorySeo() {
                             Current: {collection.bodyHtml.replace(/<[^>]*>/g, '').slice(0, 100)}...
                           </p>
                         ) : (
-                          <p className="text-xs mt-1" style={{ color: 'var(--cds-support-warning)' }}>
+                          <p className="text-xs mt-1" style={{ color: '#8e6a00' }}>
                             No description set
                           </p>
                         )}
@@ -365,7 +365,7 @@ export default function CategorySeo() {
                 <Tile
                   key={desc.id}
                   style={{
-                    border: isApplied ? '1px solid var(--cds-support-success)' : undefined,
+                    border: isApplied ? '1px solid #0e6027' : undefined,
                     background: isApplied ? 'var(--cds-notification-background-success, rgba(36, 161, 72, 0.1))' : undefined,
                   }}
                   data-testid={`description-item-${idx}`}
@@ -399,11 +399,11 @@ export default function CategorySeo() {
                         
                         <div>
                           <div className="flex-gap mb-1">
-                            <ArrowRight style={{ width: 12, height: 12, color: 'var(--cds-interactive)' }} />
-                            <p className="text-xs font-medium" style={{ color: 'var(--cds-interactive)' }}>New SEO Description</p>
+                            <ArrowRight style={{ width: 12, height: 12, color: '#0043ce' }} />
+                            <p className="text-xs font-medium" style={{ color: '#0043ce' }}>New SEO Description</p>
                           </div>
                           <div
-                            style={{ background: 'var(--cds-highlight)', border: '1px solid var(--cds-interactive)', padding: '0.75rem', borderRadius: 4, maxHeight: '8rem', overflowY: 'auto', fontSize: '0.875rem' }}
+                            style={{ background: 'var(--cds-highlight)', border: '1px solid #0043ce', padding: '0.75rem', borderRadius: 4, maxHeight: '8rem', overflowY: 'auto', fontSize: '0.875rem' }}
                             data-testid={`text-new-desc-${idx}`}
                             dangerouslySetInnerHTML={{ __html: desc.generatedDescription }}
                           />

@@ -335,11 +335,11 @@ export default function SeoAuditPage() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: '#da1e28' }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} />;
+        return <AlertCircle className="w-4 h-4" style={{ color: '#8e6a00' }} />;
       case "info":
-        return <Info className="w-4 h-4" style={{ color: 'var(--cds-support-info)' }} />;
+        return <Info className="w-4 h-4" style={{ color: '#0043ce' }} />;
       default:
         return null;
     }
@@ -350,11 +350,11 @@ export default function SeoAuditPage() {
       case "critical":
         return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Tag type="warm-gray" size="sm">Warning</Tag>;
+        return <Tag type="purple" size="sm">Warning</Tag>;
       case "info":
         return <Tag type="blue" size="sm">Info</Tag>;
       default:
-        return <Tag type="warm-gray" size="sm">{severity}</Tag>;
+        return <Tag type="cool-gray" size="sm">{severity}</Tag>;
     }
   };
 
@@ -417,7 +417,7 @@ export default function SeoAuditPage() {
           <Tile className="stat-tile">
             <div>
               <div className="stat-label">Critical Issues</div>
-              <div className="stat-value" style={{ color: 'var(--cds-support-error)' }}>
+              <div className="stat-value" style={{ color: '#da1e28' }}>
                 {liveStats.criticalCount}
               </div>
             </div>
@@ -425,7 +425,7 @@ export default function SeoAuditPage() {
           <Tile className="stat-tile">
             <div>
               <div className="stat-label">Warnings</div>
-              <div className="stat-value" style={{ color: 'var(--cds-support-warning)' }}>
+              <div className="stat-value" style={{ color: '#8e6a00' }}>
                 {liveStats.warningCount}
               </div>
             </div>
@@ -433,7 +433,7 @@ export default function SeoAuditPage() {
           <Tile className="stat-tile">
             <div>
               <div className="stat-label">Info</div>
-              <div className="stat-value" style={{ color: 'var(--cds-support-info)' }}>
+              <div className="stat-value" style={{ color: '#0043ce' }}>
                 {liveStats.infoCount}
               </div>
             </div>
@@ -502,7 +502,7 @@ export default function SeoAuditPage() {
             {appliedFixes.length > 0 && !bulkFixing && (
               <div>
                 <h4 className="text-sm font-medium flex-gap mb-2">
-                  <CheckCircle className="w-4 h-4" style={{ color: 'var(--cds-support-success)' }} />
+                  <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />
                   Fixed Products ({appliedFixes.length})
                 </h4>
                 <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
@@ -515,11 +515,11 @@ export default function SeoAuditPage() {
                     >
                       <span className="font-medium truncate text-xs">{fix.product}</span>
                       <div className="flex-gap">
-                        <Tag type="warm-gray" size="sm">Title</Tag>
-                        <Tag type="warm-gray" size="sm">Handle</Tag>
-                        <Tag type="warm-gray" size="sm">Alt</Tag>
+                        <Tag type="cool-gray" size="sm">Title</Tag>
+                        <Tag type="cool-gray" size="sm">Handle</Tag>
+                        <Tag type="cool-gray" size="sm">Alt</Tag>
                         {fix.fixes.imageFilename && (
-                          <Tag type="warm-gray" size="sm">File</Tag>
+                          <Tag type="cool-gray" size="sm">File</Tag>
                         )}
                       </div>
                     </div>
@@ -641,7 +641,7 @@ export default function SeoAuditPage() {
                 key={issue.id}
                 style={{
                   padding: '1rem',
-                  border: `1px solid ${selectedIssueIds.has(issue.id) ? 'var(--cds-interactive)' : 'var(--cds-border-subtle)'}`,
+                  border: `1px solid ${selectedIssueIds.has(issue.id) ? '#0043ce' : 'var(--cds-border-subtle)'}`,
                   borderRadius: '4px',
                   background: selectedIssueIds.has(issue.id) ? 'var(--cds-layer-selected)' : 'transparent',
                 }}
@@ -663,7 +663,7 @@ export default function SeoAuditPage() {
                           {issue.resourceTitle || "Unknown Product"}
                         </span>
                         {getSeverityTag(issue.severity)}
-                        <Tag type="warm-gray" size="sm">
+                        <Tag type="cool-gray" size="sm">
                           {formatIssueType(issue.issueType)}
                         </Tag>
                       </div>
@@ -677,7 +677,7 @@ export default function SeoAuditPage() {
                         </div>
                       )}
                       {issue.recommendation && (
-                        <div className="text-xs" style={{ color: 'var(--cds-interactive)' }}>
+                        <div className="text-xs" style={{ color: '#0043ce' }}>
                           <span className="font-medium">Recommendation: </span>
                           {issue.recommendation}
                         </div>
@@ -700,7 +700,7 @@ export default function SeoAuditPage() {
           </div>
         ) : (
           <div className="empty-state">
-            <CheckCircle style={{ color: 'var(--cds-interactive)' }} />
+            <CheckCircle style={{ color: '#0043ce' }} />
             <h3>
               {issues?.length === 0
                 ? "No Issues Found"

@@ -92,7 +92,7 @@ export default function Sync() {
       {isSyncing && (
         <Tile>
           <div className="flex-gap-lg">
-            <RefreshCw className="w-6 h-6 animate-spin" style={{ color: 'var(--cds-interactive)' }} />
+            <RefreshCw className="w-6 h-6 animate-spin" style={{ color: '#0043ce' }} />
             <div style={{ flex: 1 }}>
               <p className="font-medium">Syncing products...</p>
               <ProgressBar
@@ -104,7 +104,7 @@ export default function Sync() {
               />
             </div>
             {syncProgress === 100 && (
-              <CheckCircle2 className="w-6 h-6" style={{ color: 'var(--cds-support-success)' }} />
+              <CheckCircle2 className="w-6 h-6" style={{ color: '#0e6027' }} />
             )}
           </div>
         </Tile>
@@ -113,7 +113,7 @@ export default function Sync() {
       <div className="two-column-grid">
         <Tile>
           <h4 className="flex-gap mb-1">
-            <ArrowDownToLine className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+            <ArrowDownToLine className="w-5 h-5" style={{ color: '#0043ce' }} />
             Import from Shopify
           </h4>
           <p className="text-secondary text-sm mb-4">
@@ -133,7 +133,7 @@ export default function Sync() {
 
         <Tile>
           <h4 className="flex-gap mb-1">
-            <ArrowUpFromLine className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+            <ArrowUpFromLine className="w-5 h-5" style={{ color: '#0043ce' }} />
             Push to Shopify
           </h4>
           <p className="text-secondary text-sm mb-4">
@@ -154,7 +154,7 @@ export default function Sync() {
 
       <Tile>
         <h4 className="flex-gap mb-1">
-          <RefreshCw className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+          <RefreshCw className="w-5 h-5" style={{ color: '#0043ce' }} />
           Full Sync
         </h4>
         <p className="text-secondary text-sm mb-4">

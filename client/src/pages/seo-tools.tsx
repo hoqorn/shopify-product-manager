@@ -336,11 +336,11 @@ function AuditTab() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: '#da1e28' }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} />;
+        return <AlertCircle className="w-4 h-4" style={{ color: '#8e6a00' }} />;
       case "info":
-        return <Info className="w-4 h-4" style={{ color: 'var(--cds-support-info)' }} />;
+        return <Info className="w-4 h-4" style={{ color: '#0043ce' }} />;
       default:
         return null;
     }
@@ -351,7 +351,7 @@ function AuditTab() {
       case "critical":
         return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Tag type="warm-gray" size="sm">Warning</Tag>;
+        return <Tag type="purple" size="sm">Warning</Tag>;
       case "info":
         return <Tag type="blue" size="sm">Info</Tag>;
       default:
@@ -430,7 +430,7 @@ function AuditTab() {
             <div className="stat-tile">
               <div>
                 <div className="stat-label">Critical Issues</div>
-                <div className="stat-value" style={{ color: 'var(--cds-support-error)' }}>
+                <div className="stat-value" style={{ color: '#da1e28' }}>
                   {liveStats.criticalCount}
                 </div>
               </div>
@@ -440,7 +440,7 @@ function AuditTab() {
             <div className="stat-tile">
               <div>
                 <div className="stat-label">Warnings</div>
-                <div className="stat-value" style={{ color: 'var(--cds-support-warning)' }}>
+                <div className="stat-value" style={{ color: '#8e6a00' }}>
                   {liveStats.warningCount}
                 </div>
               </div>
@@ -450,7 +450,7 @@ function AuditTab() {
             <div className="stat-tile">
               <div>
                 <div className="stat-label">Info</div>
-                <div className="stat-value" style={{ color: 'var(--cds-support-info)' }}>
+                <div className="stat-value" style={{ color: '#0043ce' }}>
                   {liveStats.infoCount}
                 </div>
               </div>
@@ -515,7 +515,7 @@ function AuditTab() {
             {appliedFixes.length > 0 && !bulkFixing && (
               <div>
                 <h4 className="font-medium text-sm flex-gap mb-2">
-                  <CheckCircle className="w-4 h-4" style={{ color: 'var(--cds-support-success)' }} />
+                  <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />
                   Fixed Products ({appliedFixes.length})
                 </h4>
                 <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
@@ -654,7 +654,7 @@ function AuditTab() {
                 key={issue.id}
                 style={{
                   padding: '1rem',
-                  border: `1px solid ${selectedIssueIds.has(issue.id) ? 'var(--cds-interactive)' : 'var(--cds-border-subtle)'}`,
+                  border: `1px solid ${selectedIssueIds.has(issue.id) ? '#0043ce' : 'var(--cds-border-subtle)'}`,
                   borderRadius: '4px',
                   background: selectedIssueIds.has(issue.id) ? 'var(--cds-layer-selected)' : undefined,
                 }}
@@ -690,7 +690,7 @@ function AuditTab() {
                         </div>
                       )}
                       {issue.recommendation && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--cds-interactive)' }}>
+                        <div style={{ fontSize: '0.75rem', color: '#0043ce' }}>
                           <span className="font-medium">Recommendation: </span>
                           {issue.recommendation}
                         </div>
@@ -906,7 +906,7 @@ function ErrorState({ message }: { message: string }) {
   return (
     <Tile>
       <div className="empty-state">
-        <AlertTriangle style={{ color: 'var(--cds-support-error)' }} />
+        <AlertTriangle style={{ color: '#da1e28' }} />
         <p className="text-sm text-secondary">{message}</p>
       </div>
     </Tile>
@@ -960,7 +960,7 @@ function ScoresTab() {
   };
 
   if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={3} />)}</div>;
-  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load SEO scores. Please try again later.</p></div></Tile>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: '#da1e28' }} /><p className="text-sm text-secondary">Failed to load SEO scores. Please try again later.</p></div></Tile>;
 
   const summary = data?.summary;
   const avgGrade = (summary?.averageScore || 0) >= 90 ? "A" : (summary?.averageScore || 0) >= 75 ? "B" : (summary?.averageScore || 0) >= 60 ? "C" : (summary?.averageScore || 0) >= 40 ? "D" : "F";
@@ -1130,7 +1130,7 @@ function KeywordsTab() {
   };
 
   if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
-  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load keyword data.</p></div></Tile>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: '#da1e28' }} /><p className="text-sm text-secondary">Failed to load keyword data.</p></div></Tile>;
 
   const summary = data?.summary;
 
@@ -1155,11 +1155,11 @@ function KeywordsTab() {
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Keyword Stuffing</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.withStuffing || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.withStuffing || 0}</div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Missing Title Keywords</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingTitleKeywords || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingTitleKeywords || 0}</div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Avg Word Count</div>
@@ -1213,7 +1213,7 @@ function KeywordsTab() {
               <div className="mt-3 space-y-4">
                 {item.suggestedTitle && (
                   <div className="flex-gap" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.75rem' }}>
-                    <Wand2 className="w-4 h-4" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <Wand2 className="w-4 h-4" style={{ flexShrink: 0, marginTop: '2px', color: '#525252' }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="text-xs font-medium text-secondary mb-1">Suggested Title</div>
                       <div className="text-sm">{item.suggestedTitle}</div>
@@ -1229,8 +1229,8 @@ function KeywordsTab() {
                         <div key={kw.word} className="flex-between text-xs" style={{ padding: '2px 0' }}>
                           <span className="flex-gap">
                             <span style={{ fontFamily: 'monospace' }}>{kw.word}</span>
-                            {kw.inTitle && <Tag type="warm-gray" size="sm">title</Tag>}
-                            {kw.inHandle && <Tag type="warm-gray" size="sm">url</Tag>}
+                            {kw.inTitle && <Tag type="cool-gray" size="sm">title</Tag>}
+                            {kw.inHandle && <Tag type="cool-gray" size="sm">url</Tag>}
                           </span>
                           <span className="text-secondary">{kw.count}x ({kw.density}%)</span>
                         </div>
@@ -1240,7 +1240,7 @@ function KeywordsTab() {
                   <div className="space-y-4">
                     {item.missingFromTitle.length > 0 && (
                       <div>
-                        <div className="text-xs font-medium mb-1" style={{ color: 'var(--cds-support-warning)' }}>Missing from Title</div>
+                        <div className="text-xs font-medium mb-1" style={{ color: '#8e6a00' }}>Missing from Title</div>
                         <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                           {item.missingFromTitle.map(w => <Tag key={w} type="cyan" size="sm">{w}</Tag>)}
                         </div>
@@ -1248,7 +1248,7 @@ function KeywordsTab() {
                     )}
                     {item.keywordStuffing.length > 0 && (
                       <div>
-                        <div className="text-xs font-medium mb-1" style={{ color: 'var(--cds-support-error)' }}>Over-used Keywords (&gt;3%)</div>
+                        <div className="text-xs font-medium mb-1" style={{ color: '#da1e28' }}>Over-used Keywords (&gt;3%)</div>
                         <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
                           {item.keywordStuffing.map(w => <Tag key={w} type="red" size="sm">{w}</Tag>)}
                         </div>
@@ -1279,15 +1279,15 @@ function ContentCheckTab() {
     <div className="space-y-6">
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
         <Tile>
-          <div className="flex-gap"><FileText className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} /><span className="text-sm text-secondary">Duplicate Groups</span></div>
+          <div className="flex-gap"><FileText className="w-4 h-4" style={{ color: '#da1e28' }} /><span className="text-sm text-secondary">Duplicate Groups</span></div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-duplicate-groups">{data?.groups.length || 0}</div>
         </Tile>
         <Tile>
-          <div className="flex-gap"><AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} /><span className="text-sm text-secondary">Thin Content</span></div>
+          <div className="flex-gap"><AlertTriangle className="w-4 h-4" style={{ color: '#8e6a00' }} /><span className="text-sm text-secondary">Thin Content</span></div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.thinContent.length || 0}</div>
         </Tile>
         <Tile>
-          <div className="flex-gap"><Shield className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} /><span className="text-sm text-secondary">Supplier URLs</span></div>
+          <div className="flex-gap"><Shield className="w-4 h-4" style={{ color: '#da1e28' }} /><span className="text-sm text-secondary">Supplier URLs</span></div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.supplierUrls.length || 0}</div>
         </Tile>
       </div>
@@ -1355,7 +1355,7 @@ function ContentCheckTab() {
                     <Tag key={i} type="red" size="sm" style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{url.substring(0, 60)}...</Tag>
                   ))}
                 </div>
-                <div className="flex-gap mt-2 text-xs" style={{ color: 'var(--cds-support-warning)' }}>
+                <div className="flex-gap mt-2 text-xs" style={{ color: '#8e6a00' }}>
                   <AlertTriangle className="w-3 h-3" style={{ flexShrink: 0 }} />
                   <span>Remove supplier URLs before publishing</span>
                 </div>
@@ -1368,7 +1368,7 @@ function ContentCheckTab() {
       {!data?.groups.length && !data?.thinContent.length && !data?.supplierUrls.length && (
         <Tile>
           <div className="empty-state">
-            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <CheckCircle style={{ color: '#0e6027' }} />
             <h3>No Content Issues Found</h3>
             <p>Your product content looks unique and well-written.</p>
           </div>
@@ -1412,8 +1412,8 @@ function StructuredDataTab() {
     <div className="space-y-4">
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
         <Tile><div className="text-sm text-secondary">Average Completeness</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{avgScore}%</div></Tile>
-        <Tile><div className="text-sm text-secondary">Complete Schema</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{fullSchema}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Incomplete</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{filtered.length - fullSchema}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Complete Schema</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0e6027' }}>{fullSchema}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Incomplete</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{filtered.length - fullSchema}</div></Tile>
       </div>
 
       <CarbonSearch
@@ -1430,7 +1430,7 @@ function StructuredDataTab() {
           <Tile key={item.productId}>
             <div className="flex-between" style={{ flexWrap: 'wrap' }}>
               <div className="flex-gap" style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.score === 100 ? 'var(--cds-support-success)' : item.score >= 67 ? 'var(--cds-support-warning)' : 'var(--cds-support-error)' }} />
+                <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.score === 100 ? '#0e6027' : item.score >= 67 ? '#8e6a00' : '#da1e28' }} />
                 <h4 className="font-medium text-sm truncate">{item.title}</h4>
               </div>
               <div className="flex-gap">
@@ -1506,9 +1506,9 @@ function ImagesTab() {
     <div className="space-y-4">
       <div className="stats-grid">
         <Tile><div className="text-sm text-secondary">Average Score</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.averageScore || 0}/100</div></Tile>
-        <Tile><div className="text-sm text-secondary">With Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{summary?.totalImages || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Missing Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.missingImages || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Missing Alt Text</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingAltText || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">With Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0e6027' }}>{summary?.totalImages || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.missingImages || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing Alt Text</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingAltText || 0}</div></Tile>
       </div>
 
       <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -1545,7 +1545,7 @@ function ImagesTab() {
                 <img src={item.imageUrl} alt={item.altText || ""} className="product-thumbnail" style={{ width: '48px', height: '48px' }} />
               ) : (
                 <div style={{ width: '48px', height: '48px', borderRadius: '4px', background: 'var(--cds-layer-02)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <XCircle className="w-5 h-5" style={{ color: 'var(--cds-text-secondary)' }} />
+                  <XCircle className="w-5 h-5" style={{ color: '#525252' }} />
                 </div>
               )}
               <div style={{ flex: 1, minWidth: 0 }}>
@@ -1571,7 +1571,7 @@ function ImagesTab() {
                 )}
                 {item.suggestedAltText && (
                   <div className="flex-gap mt-2" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.5rem' }}>
-                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: '#525252' }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="text-xs font-medium text-secondary" style={{ fontSize: '10px' }}>Suggested Alt Text</div>
                       <div className="text-xs mt-1">{item.suggestedAltText}</div>
@@ -1581,7 +1581,7 @@ function ImagesTab() {
                 )}
                 {item.suggestedFilename && (
                   <div className="flex-gap mt-1" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.5rem' }}>
-                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: '#525252' }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div className="text-xs font-medium text-secondary" style={{ fontSize: '10px' }}>Suggested Filename</div>
                       <div className="text-xs mt-1" style={{ fontFamily: 'monospace' }}>{item.suggestedFilename}</div>
@@ -1626,8 +1626,8 @@ function StaleContentTab() {
   return (
     <div className="space-y-4">
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-        <Tile><div className="text-sm text-secondary">Fresh Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{data?.freshCount || 0}</div><div className="text-xs text-secondary">Updated &lt; 14 days</div></Tile>
-        <Tile><div className="text-sm text-secondary">Stale Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{data?.staleCount || 0}</div><div className="text-xs text-secondary">Needs refresh</div></Tile>
+        <Tile><div className="text-sm text-secondary">Fresh Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0e6027' }}>{data?.freshCount || 0}</div><div className="text-xs text-secondary">Updated &lt; 14 days</div></Tile>
+        <Tile><div className="text-sm text-secondary">Stale Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{data?.staleCount || 0}</div><div className="text-xs text-secondary">Needs refresh</div></Tile>
         <Tile><div className="text-sm text-secondary">Average Age</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.averageAge || 0}</div><div className="text-xs text-secondary">days since update</div></Tile>
       </div>
 
@@ -1635,24 +1635,24 @@ function StaleContentTab() {
         <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
           <Tile>
             <div className="flex-gap">
-              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-error)', flexShrink: 0 }} />
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#da1e28', flexShrink: 0 }} />
               <span className="text-sm text-secondary">Critical</span>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{severityCounts.critical}</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{severityCounts.critical}</div>
           </Tile>
           <Tile>
             <div className="flex-gap">
-              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-warning)', flexShrink: 0 }} />
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#8e6a00', flexShrink: 0 }} />
               <span className="text-sm text-secondary">Warning</span>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{severityCounts.warning}</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{severityCounts.warning}</div>
           </Tile>
           <Tile>
             <div className="flex-gap">
-              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-info)', flexShrink: 0 }} />
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#0043ce', flexShrink: 0 }} />
               <span className="text-sm text-secondary">Info</span>
             </div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-info)' }}>{severityCounts.info}</div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0043ce' }}>{severityCounts.info}</div>
           </Tile>
         </div>
       )}
@@ -1667,7 +1667,7 @@ function StaleContentTab() {
             <Tile key={item.productId}>
               <div className="flex-between" style={{ flexWrap: 'wrap' }}>
                 <div className="flex-gap" style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.severity === "critical" ? 'var(--cds-support-error)' : item.severity === "warning" ? 'var(--cds-support-warning)' : 'var(--cds-support-info)' }} />
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.severity === "critical" ? '#da1e28' : item.severity === "warning" ? '#8e6a00' : '#0043ce' }} />
                   <span className="font-medium text-sm truncate">{item.title}</span>
                 </div>
                 <div className="flex-gap">
@@ -1687,7 +1687,7 @@ function StaleContentTab() {
       ) : (
         <Tile>
           <div className="empty-state">
-            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <CheckCircle style={{ color: '#0e6027' }} />
             <h3>All Content is Fresh</h3>
             <p>Your products have been updated recently.</p>
           </div>
@@ -1723,8 +1723,8 @@ function LinksTab() {
       <div className="stats-grid">
         <Tile><div className="text-sm text-secondary">Products with Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.productsWithLinks || 0}</div></Tile>
         <Tile><div className="text-sm text-secondary">External Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalExternalLinks || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Supplier Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.supplierLinks || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingNofollow || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Supplier Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.supplierLinks || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingNofollow || 0}</div></Tile>
       </div>
 
       {(data?.results.length || 0) > 0 ? (
@@ -1734,7 +1734,7 @@ function LinksTab() {
               <h4 className="font-medium text-sm mb-2">{item.title}</h4>
               {item.issues.map((issue, i) => (
                 <div key={i} className="text-xs text-secondary flex-gap mb-1">
-                  <AlertTriangle className="w-3 h-3" style={{ flexShrink: 0, color: 'var(--cds-support-warning)' }} />
+                  <AlertTriangle className="w-3 h-3" style={{ flexShrink: 0, color: '#8e6a00' }} />
                   {issue}
                 </div>
               ))}
@@ -1761,7 +1761,7 @@ function LinksTab() {
       ) : (
         <Tile>
           <div className="empty-state">
-            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <CheckCircle style={{ color: '#0e6027' }} />
             <h3>No Link Issues Found</h3>
             <p>No external links or supplier URLs detected in product descriptions.</p>
           </div>
@@ -1835,7 +1835,7 @@ function InterlinkingTab() {
   };
 
   if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={3} />)}</div>;
-  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load interlinking data. Please try again later.</p></div></Tile>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: '#da1e28' }} /><p className="text-sm text-secondary">Failed to load interlinking data. Please try again later.</p></div></Tile>;
 
   const summary = data?.summary;
   const clusters = summary?.clusters || [];
@@ -1879,7 +1879,7 @@ function InterlinkingTab() {
           <p className="section-description">Groups of related products by type</p>
           <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
             {clusters.slice(0, 12).map(cluster => (
-              <Tag key={cluster.name} type="warm-gray" size="sm" data-testid={`badge-cluster-${cluster.name}`}>
+              <Tag key={cluster.name} type="cool-gray" size="sm" data-testid={`badge-cluster-${cluster.name}`}>
                 {cluster.name} ({cluster.count})
               </Tag>
             ))}
@@ -1920,12 +1920,12 @@ function InterlinkingTab() {
           <Tile key={suggestion.productId}>
             <div className="flex-gap" style={{ alignItems: 'flex-start', gap: '0.75rem' }}>
               <div style={{ width: '32px', height: '32px', borderRadius: '4px', background: 'var(--cds-layer-02)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <GitBranch className="w-4 h-4" style={{ color: 'var(--cds-text-secondary)' }} />
+                <GitBranch className="w-4 h-4" style={{ color: '#525252' }} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="flex-between" style={{ flexWrap: 'wrap' }}>
                   <h4 className="font-medium text-sm truncate" data-testid={`text-interlink-product-${suggestion.productId}`}>{suggestion.title}</h4>
-                  <Tag type="warm-gray" size="sm">{suggestion.linkCount} link{suggestion.linkCount !== 1 ? "s" : ""}</Tag>
+                  <Tag type="cool-gray" size="sm">{suggestion.linkCount} link{suggestion.linkCount !== 1 ? "s" : ""}</Tag>
                 </div>
                 <div className="flex-gap mt-1 text-xs text-secondary" style={{ flexWrap: 'wrap' }}>
                   {suggestion.productType && <span>{suggestion.productType}</span>}
@@ -1941,7 +1941,7 @@ function InterlinkingTab() {
                       <div key={related.productId} style={{ border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem' }}>
                         <div className="flex-between" style={{ flexWrap: 'wrap' }}>
                           <div className="flex-gap" style={{ minWidth: 0, flex: 1 }}>
-                            <ArrowRight className="w-3 h-3" style={{ color: 'var(--cds-text-secondary)', flexShrink: 0 }} />
+                            <ArrowRight className="w-3 h-3" style={{ color: '#525252', flexShrink: 0 }} />
                             <span className="text-sm font-medium truncate">{related.title}</span>
                           </div>
                         </div>
@@ -2012,11 +2012,11 @@ function ExportTab() {
           <div className="text-sm">
             <div className="font-medium mb-2">Report includes:</div>
             <ul style={{ listStyle: 'none', padding: 0 }}>
-              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> SEO grade and score per product (A-F)</li>
-              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Title, description, image, handle, and content scores</li>
-              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Product metadata (handle, vendor, type, price, status)</li>
-              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Image and alt text status</li>
-              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Top SEO issues per product</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} /> SEO grade and score per product (A-F)</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} /> Title, description, image, handle, and content scores</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} /> Product metadata (handle, vendor, type, price, status)</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} /> Image and alt text status</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} /> Top SEO issues per product</li>
             </ul>
           </div>
           <Button
