@@ -1760,7 +1760,7 @@ function KeywordsTab() {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-        <BulkFixButton productIds={data?.products?.filter(p => p.keywordScore < 70).map(p => p.productId) || []} label="AI Bulk Fix" />
+        <BulkFixButton productIds={data?.products?.filter(p => p.keywordScore < 70 || p.keywordStuffing.length > 0 || p.missingFromTitle.length > 0).map(p => p.productId) || []} label="AI Bulk Fix" />
       </div>
 
       <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
