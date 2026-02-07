@@ -1719,14 +1719,18 @@ export async function registerRoutes(
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
       const products = await storage.getProducts(shop.id);
-      const result = auditLinks(products);
+      const { results: linkResults, productsWithoutLinks, productsWithEmptyDescriptions, totalProducts } = auditLinks(products);
+      const productsWithLinks = linkResults.filter(r => r.externalLinks.length > 0);
       res.json({
-        results: result,
+        results: linkResults,
         summary: {
-          productsWithLinks: result.length,
-          totalExternalLinks: result.reduce((sum, r) => sum + r.externalLinks.length, 0),
-          supplierLinks: result.reduce((sum, r) => sum + r.externalLinks.filter(l => l.isSupplierUrl).length, 0),
-          missingNofollow: result.reduce((sum, r) => sum + r.externalLinks.filter(l => !l.hasNofollow && !l.hasSponsored).length, 0),
+          totalProducts,
+          productsWithLinks: productsWithLinks.length,
+          productsWithoutLinks,
+          productsWithEmptyDescriptions,
+          totalExternalLinks: productsWithLinks.reduce((sum, r) => sum + r.externalLinks.length, 0),
+          supplierLinks: productsWithLinks.reduce((sum, r) => sum + r.externalLinks.filter(l => l.isSupplierUrl).length, 0),
+          missingNofollow: productsWithLinks.reduce((sum, r) => sum + r.externalLinks.filter(l => !l.hasNofollow && !l.hasSponsored).length, 0),
         },
       });
     } catch (error) {
@@ -1786,7 +1790,7 @@ export async function registerRoutes(
       const duplicateContent = detectDuplicateContent(products);
       const images = auditImages(products);
       const staleContent = detectStaleContent(products);
-      const links = auditLinks(products);
+      const linkData = auditLinks(products);
       const interlinking = analyzeInterlinking(products);
 
       const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
@@ -1805,11 +1809,12 @@ export async function registerRoutes(
         avgScore: images.length > 0 ? Math.round(images.reduce((s, r) => s + r.score, 0) / images.length) : 0,
       };
 
+      const linksWithExternal = linkData.results.filter(r => r.externalLinks.length > 0);
       const linkSummary = {
-        productsWithLinks: links.length,
-        totalExternal: links.reduce((s, r) => s + r.externalLinks.length, 0),
-        supplierLinks: links.reduce((s, r) => s + r.externalLinks.filter((l: any) => l.isSupplierUrl).length, 0),
-        missingNofollow: links.reduce((s, r) => s + r.externalLinks.filter((l: any) => !l.hasNofollow && !l.hasSponsored).length, 0),
+        productsWithLinks: linksWithExternal.length,
+        totalExternal: linksWithExternal.reduce((s, r) => s + r.externalLinks.length, 0),
+        supplierLinks: linksWithExternal.reduce((s, r) => s + r.externalLinks.filter((l: any) => l.isSupplierUrl).length, 0),
+        missingNofollow: linksWithExternal.reduce((s, r) => s + r.externalLinks.filter((l: any) => !l.hasNofollow && !l.hasSponsored).length, 0),
       };
 
       const worstProducts = scores.slice().sort((a, b) => a.overallScore - b.overallScore).slice(0, 5).map(s => ({

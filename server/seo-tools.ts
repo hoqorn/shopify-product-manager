@@ -607,14 +607,28 @@ export function generateStructuredData(products: Product[], shopDomain: string):
 }
 
 export function auditImages(products: Product[]): ImageAuditResult[] {
+  const imageByProductId = new Map<string, string>();
+  for (const p of products) {
+    if (p.imageUrl && p.shopifyProductId) {
+      if (!imageByProductId.has(p.shopifyProductId)) {
+        imageByProductId.set(p.shopifyProductId, p.imageUrl);
+      }
+    }
+  }
+
   return products.map(product => {
     const issues: string[] = [];
     const recommendations: string[] = [];
     let score = 0;
 
-    const hasImage = !!product.imageUrl;
+    let effectiveImageUrl = product.imageUrl;
+    if (!effectiveImageUrl && product.shopifyProductId) {
+      effectiveImageUrl = imageByProductId.get(product.shopifyProductId) || null;
+    }
+
+    const hasImage = !!effectiveImageUrl;
     const alt = product.imageAlt || "";
-    const url = product.imageUrl || "";
+    const url = effectiveImageUrl || "";
     const filename = url.split("/").pop()?.split("?")[0] || "";
 
     if (!hasImage) {
@@ -691,44 +705,89 @@ export function auditImages(products: Product[]): ImageAuditResult[] {
 export function detectStaleContent(products: Product[]): StaleContentResult {
   const now = new Date();
   const staleProducts: StaleContentResult["staleProducts"] = [];
-  let totalDays = 0;
+  let totalQualityScore = 0;
+
+  const KEY_SECTIONS = /\b(features?|specifications?|specs?|benefits?|details?|dimensions?|materials?|warranty|guarantee|includes?|package|compatible)\b/i;
 
   for (const product of products) {
+    const desc = product.description || "";
+    const plainText = stripHtml(desc);
+    const wordCount = getWords(plainText).length;
+    const hasHtmlStructure = /<(p|h[1-6]|ul|ol|li|strong|em|br|div|span|table)/i.test(desc);
+    const hasKeySections = KEY_SECTIONS.test(plainText);
+
     const lastSync = product.lastSyncedAt ? new Date(product.lastSyncedAt) : null;
-    const daysSince = lastSync ? Math.floor((now.getTime() - lastSync.getTime()) / (1000 * 60 * 60 * 24)) : 999;
-    totalDays += daysSince;
+    const daysSinceSync = lastSync ? Math.floor((now.getTime() - lastSync.getTime()) / (1000 * 60 * 60 * 24)) : 999;
+
+    let qualityScore = 0;
+    if (wordCount >= 200) qualityScore += 40;
+    else if (wordCount >= 100) qualityScore += 25;
+    else if (wordCount >= 50) qualityScore += 10;
+    if (hasHtmlStructure) qualityScore += 30;
+    if (hasKeySections) qualityScore += 30;
+
+    totalQualityScore += qualityScore;
 
     let severity: "critical" | "warning" | "info";
-    if (daysSince > 90) severity = "critical";
-    else if (daysSince > 30) severity = "warning";
-    else severity = "info";
+    let isStale = false;
 
-    if (daysSince > 14) {
+    if (wordCount < 50 || !plainText.trim()) {
+      severity = "critical";
+      isStale = true;
+    } else if (wordCount < 100 || !hasHtmlStructure) {
+      severity = "warning";
+      isStale = true;
+    } else if (wordCount < 200 || !hasKeySections) {
+      severity = "info";
+      isStale = true;
+    } else if (daysSinceSync > 90) {
+      severity = "warning";
+      isStale = true;
+    } else {
+      severity = "info";
+    }
+
+    if (isStale) {
       staleProducts.push({
         productId: product.id,
         title: product.title,
         lastSyncedAt: lastSync?.toISOString() || null,
-        daysSinceUpdate: daysSince,
+        daysSinceUpdate: daysSinceSync,
         severity,
       });
     }
   }
 
-  const sortedStale = staleProducts.sort((a, b) => b.daysSinceUpdate - a.daysSinceUpdate);
+  const sortedStale = staleProducts.sort((a, b) => {
+    const severityOrder = { critical: 0, warning: 1, info: 2 };
+    return severityOrder[a.severity] - severityOrder[b.severity] || b.daysSinceUpdate - a.daysSinceUpdate;
+  });
+
+  const averageQuality = products.length > 0 ? Math.round(totalQualityScore / products.length) : 0;
 
   return {
     staleProducts: sortedStale,
     freshCount: products.length - staleProducts.length,
     staleCount: staleProducts.length,
-    averageAge: products.length > 0 ? Math.round(totalDays / products.length) : 0,
+    averageAge: averageQuality,
   };
 }
 
-export function auditLinks(products: Product[]): LinkAuditResult[] {
+export function auditLinks(products: Product[]): { results: LinkAuditResult[]; productsWithoutLinks: number; productsWithEmptyDescriptions: number; totalProducts: number } {
   const results: LinkAuditResult[] = [];
+  let productsWithoutLinks = 0;
+  let productsWithEmptyDescriptions = 0;
 
   for (const product of products) {
     const desc = product.description || "";
+    const plainText = stripHtml(desc).trim();
+
+    if (!plainText) {
+      productsWithEmptyDescriptions++;
+      results.push({ productId: product.id, title: product.title, externalLinks: [], issues: ["Product has no description"] });
+      continue;
+    }
+
     const linkRegex = /<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)<\/a>/gi;
     const plainUrlRegex = /https?:\/\/[^\s<>"]+/gi;
 
@@ -769,12 +828,14 @@ export function auditLinks(products: Product[]): LinkAuditResult[] {
       } catch {}
     }
 
-    if (externalLinks.length > 0 || issues.length > 0) {
-      results.push({ productId: product.id, title: product.title, externalLinks, issues });
+    if (externalLinks.length === 0) {
+      productsWithoutLinks++;
     }
+
+    results.push({ productId: product.id, title: product.title, externalLinks, issues });
   }
 
-  return results;
+  return { results, productsWithoutLinks, productsWithEmptyDescriptions, totalProducts: products.length };
 }
 
 export interface InterlinkSuggestion {

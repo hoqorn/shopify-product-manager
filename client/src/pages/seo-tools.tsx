@@ -1915,9 +1915,9 @@ function StaleContentTab() {
   return (
     <div className="space-y-4">
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-        <Tile><div className="text-sm text-secondary">Fresh Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0e6027' }}>{data?.freshCount || 0}</div><div className="text-xs text-secondary">Updated &lt; 14 days</div></Tile>
-        <Tile><div className="text-sm text-secondary">Stale Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{data?.staleCount || 0}</div><div className="text-xs text-secondary">Needs refresh</div></Tile>
-        <Tile><div className="text-sm text-secondary">Average Age</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.averageAge || 0}</div><div className="text-xs text-secondary">days since update</div></Tile>
+        <Tile><div className="text-sm text-secondary">Good Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#0e6027' }}>{data?.freshCount || 0}</div><div className="text-xs text-secondary">Well-structured descriptions</div></Tile>
+        <Tile><div className="text-sm text-secondary">Needs Improvement</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{data?.staleCount || 0}</div><div className="text-xs text-secondary">Thin or missing content</div></Tile>
+        <Tile><div className="text-sm text-secondary">Content Quality</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.averageAge || 0}<span className="text-sm text-secondary">/100</span></div><div className="text-xs text-secondary">average score</div></Tile>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
@@ -1954,7 +1954,7 @@ function StaleContentTab() {
         <div className="space-y-4">
           <div className="flex-gap text-xs text-secondary mb-2">
             <RefreshCw className="w-3 h-3" style={{ flexShrink: 0 }} />
-            <span>Re-sync your products to update content freshness</span>
+            <span>Products with thin descriptions or missing structure need content improvements</span>
           </div>
           {data!.staleProducts.slice(0, 50).map(item => (
             <Tile key={item.productId}>
@@ -1998,7 +1998,7 @@ function LinksTab() {
       externalLinks: Array<{ url: string; hasNofollow: boolean; hasSponsored: boolean; isSupplierUrl: boolean; domain: string }>;
       issues: string[];
     }>;
-    summary: { productsWithLinks: number; totalExternalLinks: number; supplierLinks: number; missingNofollow: number };
+    summary: { totalProducts: number; productsWithLinks: number; productsWithoutLinks: number; productsWithEmptyDescriptions: number; totalExternalLinks: number; supplierLinks: number; missingNofollow: number };
   }>({ queryKey: ["/api/seo-tools/link-audit"] });
 
   const copySnippet = () => {
@@ -2014,19 +2014,19 @@ function LinksTab() {
   return (
     <div className="space-y-4">
       <div className="stats-grid">
-        <Tile><div className="text-sm text-secondary">Products with Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.productsWithLinks || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">External Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalExternalLinks || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Supplier Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.supplierLinks || 0}</div></Tile>
-        <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingNofollow || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Total Products</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalProducts || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Products with Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.productsWithLinks || 0}</div><div className="text-xs text-secondary">{summary?.productsWithoutLinks || 0} without links</div></Tile>
+        <Tile><div className="text-sm text-secondary">External Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalExternalLinks || 0}</div><div className="text-xs text-secondary">{summary?.supplierLinks || 0} supplier links</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: summary?.missingNofollow ? '#da1e28' : '#0e6027' }}>{summary?.missingNofollow || 0}</div></Tile>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
         <BulkFixButton productIds={data?.results?.map(r => r.productId) || []} label="AI Bulk Fix" />
       </div>
 
-      {(data?.results.length || 0) > 0 ? (
+      {(summary?.productsWithLinks || 0) > 0 ? (
         <div className="space-y-4">
-          {data!.results.map(item => (
+          {data!.results.filter(item => item.externalLinks.length > 0).map(item => (
             <Tile key={item.productId}>
               <h4 className="font-medium text-sm mb-2">{item.title}</h4>
               {item.issues.map((issue, i) => (
@@ -2059,8 +2059,8 @@ function LinksTab() {
         <Tile>
           <div className="empty-state">
             <CheckCircle style={{ color: '#0e6027' }} />
-            <h3>No Link Issues Found</h3>
-            <p>No external links or supplier URLs detected in product descriptions.</p>
+            <h3>Clean Link Profile</h3>
+            <p>None of your {summary?.totalProducts || 0} products contain external links in their descriptions. This is good for SEO - no link juice is leaking to external sites.</p>
           </div>
         </Tile>
       )}

@@ -94,6 +94,7 @@ Database tables:
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks (auto-set in Replit)
 
 ## Recent Changes
+- 2026-02-07: SEO tools audit & fix - Fixed Freshness tab to analyze content quality (word count, HTML structure, key sections) instead of just sync age. Fixed Image Audit to resolve variant images via parent product lookup. Improved Link Audit with total/without-links/empty-description counts. Updated all frontend labels and empty states.
 - 2026-02-07: Added AI SEO Agent tab - ChatGPT-powered comprehensive SEO analysis across all categories (scores, keywords, content, images, freshness, links, interlinking). Streams structured JSON report with overall grade, per-category findings, prioritized recommendations, and quick wins.
 - 2026-02-07: Consolidated BulkFixButton component - removed duplicate bulk fix implementation from AuditTab, now all tabs use the shared BulkFixButton. Fixed backend to accept explicit productIds without requiring seoIssues database entries.
 - 2026-02-07: Complete UI redesign - migrated from shadcn/ui + Tailwind CSS to IBM Carbon Design System. All 31 pages and 5 core components converted. Custom carbon.scss with 370+ utility classes. IBM Plex fonts loaded via Google Fonts CDN.
