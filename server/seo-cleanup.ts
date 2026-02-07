@@ -129,42 +129,6 @@ export interface CleanupReport {
   }>;
 }
 
-export let cleanupProgress: CleanupProgress = {
-  status: "idle",
-  phase: "",
-  current: 0,
-  total: 0,
-  batch: 0,
-  totalBatches: 0,
-  analyzed: 0,
-  fixesGenerated: 0,
-  fixesApplied: 0,
-  errors: 0,
-  logs: [],
-  report: null,
-  startedAt: null,
-};
-
-export function resetCleanupProgress(): void {
-  cleanupProgress.status = "idle";
-  cleanupProgress.phase = "";
-  cleanupProgress.current = 0;
-  cleanupProgress.total = 0;
-  cleanupProgress.batch = 0;
-  cleanupProgress.totalBatches = 0;
-  cleanupProgress.analyzed = 0;
-  cleanupProgress.fixesGenerated = 0;
-  cleanupProgress.fixesApplied = 0;
-  cleanupProgress.errors = 0;
-  cleanupProgress.logs = [];
-  cleanupProgress.report = null;
-  cleanupProgress.startedAt = null;
-}
-
-export function addCleanupLog(message: string, level: string): void {
-  cleanupProgress.logs.push({ message, level, timestamp: Date.now() });
-}
-
 export function analyzeProductIssues(
   product: Product,
   allProducts: Product[],

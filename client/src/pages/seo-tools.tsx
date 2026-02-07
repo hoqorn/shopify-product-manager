@@ -96,21 +96,13 @@ interface AgentReport {
 function CleanupTab() {
   const { toast } = useToast();
   const [isRunning, setIsRunning] = useState(false);
-  const [lastLogIndex, setLastLogIndex] = useState(0);
   const [accumulatedLogs, setAccumulatedLogs] = useState<Array<{ message: string; level: string; timestamp: number }>>([]);
   const logContainerRef = useRef<HTMLDivElement>(null);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const jobIdRef = useRef<string | null>(null);
+  const { triggerRefresh } = useContext(RefreshContext);
 
-  const { data: progressData } = useQuery<any>({
-    queryKey: ["/api/seo/cleanup/progress", lastLogIndex],
-    queryFn: async () => {
-      const res = await fetch(`/api/seo/cleanup/progress?lastLogIndex=${lastLogIndex}`);
-      return res.json();
-    },
-    refetchInterval: isRunning ? 2000 : false,
-    enabled: isRunning,
-  });
-
-  const progress = progressData || {
+  const [progress, setProgress] = useState<any>({
     status: "idle",
     phase: "",
     current: 0,
@@ -121,16 +113,115 @@ function CleanupTab() {
     fixesGenerated: 0,
     fixesApplied: 0,
     errors: 0,
-    logs: [],
     report: null,
-  };
+  });
+
+  const connectToJob = useCallback((jobId: string) => {
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
+    }
+    jobIdRef.current = jobId;
+
+    const es = new EventSource(`/api/jobs/${jobId}/stream`);
+    eventSourceRef.current = es;
+
+    es.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "update") {
+          const p = data.progress || {};
+          setProgress((prev: any) => ({
+            ...prev,
+            status: data.status,
+            phase: p.phase || prev.phase,
+            current: p.current ?? prev.current,
+            total: p.total ?? prev.total,
+            batch: p.batch ?? prev.batch,
+            totalBatches: p.totalBatches ?? prev.totalBatches,
+            analyzed: p.analyzed ?? prev.analyzed,
+            fixesGenerated: p.fixesGenerated ?? prev.fixesGenerated,
+            fixesApplied: p.fixesApplied ?? prev.fixesApplied,
+            errors: p.errors ?? prev.errors,
+            report: data.result?.report || p.report || prev.report,
+          }));
+
+          if (data.logs && data.logs.length > 0) {
+            setAccumulatedLogs(prev => [...prev, ...data.logs.map((l: any) => ({ message: l.message, level: l.type, timestamp: l.timestamp }))]);
+          }
+        }
+
+        if (data.type === "done") {
+          es.close();
+          eventSourceRef.current = null;
+          setIsRunning(false);
+          triggerRefresh();
+
+          if (data.status === "complete") {
+            setProgress((prev: any) => ({ ...prev, status: "complete" }));
+            toast({ title: "Cleanup Complete", description: "Full SEO cleanup has finished successfully." });
+          } else if (data.status === "error") {
+            setProgress((prev: any) => ({ ...prev, status: "error" }));
+            toast({ title: "Cleanup Error", description: "An error occurred during cleanup.", variant: "destructive" });
+          } else if (data.status === "stopped") {
+            setProgress((prev: any) => ({ ...prev, status: "stopped" }));
+            toast({ title: "Cleanup Stopped", description: "Cleanup was stopped by user." });
+          }
+        }
+      } catch (err) {
+        console.error("SSE parse error:", err);
+      }
+    };
+
+    es.onerror = () => {
+      es.close();
+      eventSourceRef.current = null;
+    };
+  }, [toast, triggerRefresh]);
 
   useEffect(() => {
-    if (progressData?.logs && progressData.logs.length > 0) {
-      setAccumulatedLogs(prev => [...prev, ...progressData.logs]);
-      setLastLogIndex(progressData.lastLogIndex || 0);
-    }
-  }, [progressData]);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/jobs/active?type=cleanup");
+        if (cancelled) return;
+        const job = await res.json();
+        if (job && job.id) {
+          setIsRunning(true);
+          const p = job.progress || {};
+          setProgress((prev: any) => ({
+            ...prev,
+            status: job.status,
+            phase: p.phase || "",
+            current: p.current || 0,
+            total: p.total || 0,
+            batch: p.batch || 0,
+            totalBatches: p.totalBatches || 0,
+            analyzed: p.analyzed || 0,
+            fixesGenerated: p.fixesGenerated || 0,
+            fixesApplied: p.fixesApplied || 0,
+            errors: p.errors || 0,
+            report: p.report || job.result?.report || null,
+          }));
+          if (job.logs && job.logs.length > 0) {
+            setAccumulatedLogs(job.logs.map((l: any) => ({ message: l.message, level: l.type, timestamp: l.timestamp })));
+          }
+          connectToJob(job.id);
+        }
+      } catch (err) {
+        console.error("Error checking active cleanup job:", err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [connectToJob]);
+
+  useEffect(() => {
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (logContainerRef.current) {
@@ -138,27 +229,34 @@ function CleanupTab() {
     }
   }, [accumulatedLogs]);
 
-  useEffect(() => {
-    if (progress.status === "complete" || progress.status === "error" || progress.status === "stopped") {
-      if (isRunning) {
-        setIsRunning(false);
-        if (progress.status === "complete") {
-          toast({ title: "Cleanup Complete", description: "Full SEO cleanup has finished successfully." });
-        } else if (progress.status === "error") {
-          toast({ title: "Cleanup Error", description: "An error occurred during cleanup.", variant: "destructive" });
-        } else if (progress.status === "stopped") {
-          toast({ title: "Cleanup Stopped", description: "Cleanup was stopped by user." });
-        }
-      }
-    }
-  }, [progress.status]);
-
   const handleStart = async () => {
     try {
       setAccumulatedLogs([]);
-      setLastLogIndex(0);
-      await apiRequest("POST", "/api/seo/cleanup/start");
+      setProgress({
+        status: "analyzing",
+        phase: "Starting...",
+        current: 0,
+        total: 0,
+        batch: 0,
+        totalBatches: 0,
+        analyzed: 0,
+        fixesGenerated: 0,
+        fixesApplied: 0,
+        errors: 0,
+        report: null,
+      });
+      const res = await fetch("/api/seo/cleanup/start", { method: "POST", headers: { "Content-Type": "application/json" } });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 409 && data.jobId) {
+          setIsRunning(true);
+          connectToJob(data.jobId);
+          return;
+        }
+        throw new Error(data.error || "Failed to start cleanup");
+      }
       setIsRunning(true);
+      connectToJob(data.jobId);
     } catch (err) {
       toast({ title: "Failed to Start", description: err instanceof Error ? err.message : "Could not start cleanup", variant: "destructive" });
     }
@@ -166,7 +264,9 @@ function CleanupTab() {
 
   const handleStop = async () => {
     try {
-      await apiRequest("POST", "/api/seo/cleanup/stop");
+      if (jobIdRef.current) {
+        await fetch(`/api/jobs/${jobIdRef.current}/stop`, { method: "POST" });
+      }
     } catch (err) {
       toast({ title: "Failed to Stop", description: err instanceof Error ? err.message : "Could not stop cleanup", variant: "destructive" });
     }
@@ -1123,8 +1223,8 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
   const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
   const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
   const [showProgress, setShowProgress] = useState(false);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
-  const lastLogIndexRef = useRef(0);
+  const eventSourceRef = useRef<EventSource | null>(null);
+  const jobIdRef = useRef<string | null>(null);
   const logContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1133,74 +1233,127 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
     }
   }, [progressLog]);
 
-  useEffect(() => {
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
-    };
-  }, []);
-
-  const addLogEntry = useCallback((message: string, type: LogEntry["type"]) => {
-    setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
-  }, []);
-
   const { triggerRefresh } = useContext(RefreshContext);
 
   const invalidateAll = useCallback(() => {
     triggerRefresh();
   }, [triggerRefresh]);
 
-  const pollProgress = useCallback(async () => {
-    try {
-      const response = await fetch(`/api/seo/bulk-fix/progress?lastLogIndex=${lastLogIndexRef.current}`);
-      if (!response.ok) {
-        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
-        setBulkFixing(false);
-        addLogEntry("Lost connection to bulk fix process", "error");
-        toast({ title: "Connection Lost", description: "Could not reach the bulk fix process.", variant: "destructive" });
-        return;
-      }
-      const data = await response.json();
-
-      setBulkFixProgress({
-        current: data.current,
-        total: data.total,
-        status: data.status === "running" ? "Processing..." : data.status,
-        batch: data.batch,
-        totalBatches: data.totalBatches,
-      });
-
-      if (data.logs && data.logs.length > 0) {
-        for (const log of data.logs) {
-          addLogEntry(log.message, log.type);
-        }
-        lastLogIndexRef.current = data.lastLogIndex;
-      }
-
-      if (data.appliedFixes && data.appliedFixes.length > 0) {
-        setAppliedFixes(data.appliedFixes);
-      }
-
-      if (data.status === "complete") {
-        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
-        setBulkFixing(false);
-        invalidateAll();
-        toast({ title: "Bulk Fix Complete", description: data.appliedFixes?.length > 0 ? `Successfully applied AI fixes to ${data.appliedFixes.length} products!` : "No products were fixed." });
-      } else if (data.status === "stopped") {
-        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
-        setBulkFixing(false);
-        invalidateAll();
-        toast({ title: "Bulk Fix Stopped", description: `Stopped after fixing ${data.appliedFixes?.length || 0} products.` });
-      } else if (data.status === "error") {
-        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
-        setBulkFixing(false);
-        toast({ title: "Bulk Fix Error", description: data.error || "An error occurred.", variant: "destructive" });
-      }
-    } catch (error) {
-      console.error("Error polling progress:", error);
+  const connectToJob = useCallback((jobId: string) => {
+    if (eventSourceRef.current) {
+      eventSourceRef.current.close();
     }
-  }, [toast, addLogEntry, invalidateAll]);
+    jobIdRef.current = jobId;
+
+    const es = new EventSource(`/api/jobs/${jobId}/stream`);
+    eventSourceRef.current = es;
+
+    es.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "error") {
+          es.close();
+          eventSourceRef.current = null;
+          setBulkFixing(false);
+          toast({ title: "Bulk Fix Error", description: data.error || "An error occurred.", variant: "destructive" });
+          return;
+        }
+
+        if (data.type === "update") {
+          const p = data.progress || {};
+          setBulkFixProgress({
+            current: p.current || 0,
+            total: p.total || 0,
+            status: data.status === "running" ? "Processing..." : data.status,
+            batch: p.batch || 0,
+            totalBatches: p.totalBatches || 0,
+          });
+
+          if (data.logs && data.logs.length > 0) {
+            setProgressLog((prev) => [
+              ...prev,
+              ...data.logs.map((log: any) => ({ message: log.message, type: log.type, timestamp: new Date(log.timestamp) })),
+            ]);
+          }
+
+          if (p.appliedFixes && p.appliedFixes.length > 0) {
+            setAppliedFixes(p.appliedFixes);
+          }
+          if (data.result?.appliedFixes) {
+            setAppliedFixes(data.result.appliedFixes);
+          }
+        }
+
+        if (data.type === "done") {
+          es.close();
+          eventSourceRef.current = null;
+          setBulkFixing(false);
+          invalidateAll();
+
+          if (data.status === "complete") {
+            toast({ title: "Bulk Fix Complete", description: "AI fixes have been applied successfully!" });
+          } else if (data.status === "stopped") {
+            toast({ title: "Bulk Fix Stopped", description: "Bulk fix was stopped." });
+          } else if (data.status === "error") {
+            toast({ title: "Bulk Fix Error", description: "An error occurred during bulk fix.", variant: "destructive" });
+          }
+        }
+      } catch (err) {
+        console.error("SSE parse error:", err);
+      }
+    };
+
+    es.onerror = () => {
+      es.close();
+      eventSourceRef.current = null;
+      if (bulkFixing) {
+        setBulkFixing(false);
+        toast({ title: "Connection Lost", description: "Lost connection to bulk fix process.", variant: "destructive" });
+      }
+    };
+  }, [toast, invalidateAll, bulkFixing]);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/jobs/active?type=bulk_fix");
+        if (cancelled) return;
+        const job = await res.json();
+        if (job && job.id) {
+          setBulkFixing(true);
+          setShowProgress(true);
+          const p = job.progress || {};
+          setBulkFixProgress({
+            current: p.current || 0,
+            total: p.total || 0,
+            status: "Processing...",
+            batch: p.batch || 0,
+            totalBatches: p.totalBatches || 0,
+          });
+          if (job.logs && job.logs.length > 0) {
+            setProgressLog(job.logs.map((log: any) => ({ message: log.message, type: log.type, timestamp: new Date(log.timestamp) })));
+          }
+          if (p.appliedFixes) {
+            setAppliedFixes(p.appliedFixes);
+          }
+          connectToJob(job.id);
+        }
+      } catch (err) {
+        console.error("Error checking active job:", err);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [connectToJob]);
+
+  useEffect(() => {
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+      }
+    };
+  }, []);
 
   const runBulkFix = useCallback(async () => {
     setBulkFixing(true);
@@ -1208,8 +1361,6 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
     setAppliedFixes([]);
     setProgressLog([]);
     setShowProgress(true);
-    lastLogIndexRef.current = 0;
-    addLogEntry("Starting AI Bulk Fix...", "info");
 
     try {
       const response = await fetch("/api/seo/bulk-fix", {
@@ -1218,38 +1369,37 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
         body: JSON.stringify({ productIds }),
       });
 
-      let data: any = {};
-      try { data = await response.json(); } catch { data = {}; }
+      const data = await response.json();
 
       if (!response.ok) {
-        if (response.status === 409) {
-          addLogEntry("Bulk fix is already running. Connecting to progress...", "info");
-        } else {
-          throw new Error(data.error || "Failed to start bulk fix");
+        if (response.status === 409 && data.jobId) {
+          setProgressLog((prev) => [...prev, { message: "Bulk fix is already running. Connecting to progress...", type: "info", timestamp: new Date() }]);
+          connectToJob(data.jobId);
+          return;
         }
-      } else {
-        addLogEntry("Connected! Waiting for first product...", "info");
+        throw new Error(data.error || "Failed to start bulk fix");
       }
 
-      if (pollingRef.current) { clearInterval(pollingRef.current); }
-      pollingRef.current = setInterval(pollProgress, 500);
-      pollProgress();
+      setProgressLog((prev) => [...prev, { message: "Connected! Waiting for first product...", type: "info", timestamp: new Date() }]);
+      connectToJob(data.jobId);
     } catch (error) {
-      addLogEntry("Failed to start AI bulk fix", "error");
+      setProgressLog((prev) => [...prev, { message: "Failed to start AI bulk fix", type: "error", timestamp: new Date() }]);
       toast({ title: "Bulk Fix Failed", description: error instanceof Error ? error.message : "Failed to start. Please try again.", variant: "destructive" });
       setBulkFixing(false);
       setShowProgress(false);
     }
-  }, [toast, addLogEntry, pollProgress, productIds]);
+  }, [toast, connectToJob, productIds]);
 
   const stopBulkFix = useCallback(async () => {
     try {
-      await fetch("/api/seo/bulk-fix/stop", { method: "POST" });
-      addLogEntry("Stopping bulk fix...", "info");
+      if (jobIdRef.current) {
+        await fetch(`/api/jobs/${jobIdRef.current}/stop`, { method: "POST" });
+        setProgressLog((prev) => [...prev, { message: "Stopping bulk fix...", type: "info", timestamp: new Date() }]);
+      }
     } catch (error) {
       console.error("Error stopping bulk fix:", error);
     }
-  }, [addLogEntry]);
+  }, []);
 
   return (
     <div>

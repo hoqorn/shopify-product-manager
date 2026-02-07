@@ -145,6 +145,22 @@ export const insertShopSettingsSchema = createInsertSchema(shopSettings).omit({ 
 export type InsertShopSettings = z.infer<typeof insertShopSettingsSchema>;
 export type ShopSettings = typeof shopSettings.$inferSelect;
 
+export const backgroundJobs = pgTable("background_jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobType: text("job_type").notNull(),
+  status: text("status").notNull().default("idle"),
+  progress: text("progress").notNull().default("{}"),
+  logs: text("logs").notNull().default("[]"),
+  result: text("result"),
+  error: text("error"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertBackgroundJobSchema = createInsertSchema(backgroundJobs).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertBackgroundJob = z.infer<typeof insertBackgroundJobSchema>;
+export type BackgroundJob = typeof backgroundJobs.$inferSelect;
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,

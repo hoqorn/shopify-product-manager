@@ -50,6 +50,15 @@ Database tables:
 - `shopSettings`: SEO settings stored as JSON per shop
 - `seoIssues`: SEO audit issues found in products
 - `seoAudits`: SEO audit history and statistics
+- `background_jobs`: Persistent background job tracking (bulk_fix, cleanup) with progress/logs/result as JSON strings
+
+### Background Job System
+- **Job helpers**: `server/jobs.ts` contains createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, stopJob etc.
+- **SSE streaming**: GET `/api/jobs/:id/stream` provides real-time updates via Server-Sent Events
+- **Job API**: GET `/api/jobs/active?type=<type>` finds active jobs, GET `/api/jobs/:id` gets job details, POST `/api/jobs/:id/stop` stops a job
+- **Frontend**: BulkFixButton and CleanupTab use EventSource to stream job updates instead of polling
+- **Job types**: "bulk_fix" (AI SEO bulk fix), "cleanup" (full SEO cleanup)
+- **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
 
 ### Authentication & Authorization
 - **Shopify OAuth**: Standard OAuth 2.0 flow with HMAC verification
