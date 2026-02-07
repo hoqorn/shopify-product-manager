@@ -1035,14 +1035,15 @@ export async function registerRoutes(
         }
 
         const issues = await storage.getSeoIssues(shop.id);
-        const unresolvedIssues = issues.filter((i) => !i.isResolved);
-        const fixableIssues = unresolvedIssues.filter(i => i.issueType !== "description_very_long");
-        
-        const fixableProductIds = new Set(fixableIssues.filter(i => i.productId).map(i => i.productId!));
+        const unresolvedIssues = issues.filter((i: any) => !i.isResolved);
+
         let productIdsWithIssues: string[];
         if (selectedProductIds && selectedProductIds.length > 0) {
-          productIdsWithIssues = selectedProductIds.filter(id => fixableProductIds.has(id));
+          productIdsWithIssues = selectedProductIds;
+          addProgressLog(`Using ${selectedProductIds.length} products selected from tab`, "info");
         } else {
+          const fixableIssues = unresolvedIssues.filter((i: any) => i.issueType !== "description_very_long");
+          const fixableProductIds = new Set(fixableIssues.filter((i: any) => i.productId).map((i: any) => i.productId!));
           productIdsWithIssues = Array.from(fixableProductIds);
         }
         
