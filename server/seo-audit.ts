@@ -111,6 +111,8 @@ function checkDescription(product: Product, shopId: string): IssueData[] {
   const description = product.description || "";
   const plainText = description.replace(/<[^>]*>/g, "").trim();
   const descLength = plainText.length;
+  const hasHtmlStructure = /<(h[1-6]|ul|ol|p|div|section|table)/i.test(description);
+  const wordCount = plainText.split(/\s+/).filter(w => w.length > 0).length;
 
   if (descLength === 0) {
     issues.push({
@@ -119,33 +121,21 @@ function checkDescription(product: Product, shopId: string): IssueData[] {
       resourceTitle: product.title,
       issueType: "description_missing",
       severity: "critical",
-      message: "Product description/meta description is missing",
+      message: "Product description is missing",
       currentValue: "(empty)",
-      recommendation: "Add a compelling description between 140-155 characters",
+      recommendation: "Add a product description with at least 50 words",
       productId: product.id,
     });
-  } else if (descLength < SEO_RULES.metaDescription.minLength) {
+  } else if (wordCount < 50) {
     issues.push({
       resourceType: "product",
       resourceId: product.shopifyProductId,
       resourceTitle: product.title,
       issueType: "description_too_short",
       severity: "warning",
-      message: `Description is too short (${descLength} characters)`,
+      message: `Description is too short (${wordCount} words)`,
       currentValue: plainText.substring(0, 100) + (plainText.length > 100 ? "..." : ""),
-      recommendation: `Expand description to at least ${SEO_RULES.metaDescription.minLength} characters`,
-      productId: product.id,
-    });
-  } else if (descLength > SEO_RULES.metaDescription.maxLength * 3) {
-    issues.push({
-      resourceType: "product",
-      resourceId: product.shopifyProductId,
-      resourceTitle: product.title,
-      issueType: "description_very_long",
-      severity: "info",
-      message: `Description is very long (${descLength} characters)`,
-      currentValue: plainText.substring(0, 100) + "...",
-      recommendation: "Consider adding a separate meta description for search results",
+      recommendation: "Expand description to at least 50 words with product details, features, and benefits",
       productId: product.id,
     });
   }

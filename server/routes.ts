@@ -1163,19 +1163,23 @@ export async function registerRoutes(
                 handle 
               };
 
-              await updateShopifyProduct(
+              const shopifyResponse = await updateShopifyProduct(
                 shop.shopDomain,
                 shop.accessToken,
                 product.shopifyProductId,
                 seoUpdates
               );
 
-              await storage.updateProduct(productId, {
-                title,
-                description,
-                handle,
-                imageAlt: imageApplied ? undefined : imageAlt,
-              });
+              const localUpdate: Record<string, any> = {
+                title: shopifyResponse?.title || title,
+                description: shopifyResponse?.body_html || description,
+                handle: shopifyResponse?.handle || handle,
+              };
+              if (!imageApplied && imageAlt) {
+                localUpdate.imageAlt = imageAlt;
+              }
+
+              await storage.updateProduct(productId, localUpdate);
 
               const productIssues = unresolvedIssues.filter(i => i.productId === productId);
               for (const issue of productIssues) {
@@ -1500,10 +1504,16 @@ export async function registerRoutes(
 
               if (Object.keys(shopifyUpdates).length > 0) {
                 await updateJobProgress(jobId, { phase: `Pushing to Shopify: "${product.title}"`, current: batchStart + i + 1, total: needsFix, batch: batchIndex + 1, totalBatches, analyzed: products.length, fixesGenerated, fixesApplied, errors: errorCount });
-                await updateShopifyProduct(
+                const shopifyResult = await updateShopifyProduct(
                   shop.shopDomain, shop.accessToken,
                   product.shopifyProductId, shopifyUpdates
                 );
+                if (shopifyResult) {
+                  if (shopifyResult.title && dbUpdates.title) dbUpdates.title = shopifyResult.title;
+                  if (shopifyResult.body_html && dbUpdates.description) dbUpdates.description = shopifyResult.body_html;
+                  if (shopifyResult.handle && dbUpdates.handle) dbUpdates.handle = shopifyResult.handle;
+                  if (shopifyResult.product_type && dbUpdates.productType) dbUpdates.productType = shopifyResult.product_type;
+                }
               }
 
               if (Object.keys(dbUpdates).length > 0) {

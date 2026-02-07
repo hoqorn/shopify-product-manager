@@ -121,10 +121,11 @@ export async function generateTitleFix(product: Product): Promise<string> {
   const client = getAiClient(currentAiSettings);
   
   const systemPrompt = `You are an SEO expert. Generate an optimized product title that is:
-- Between 50-60 characters
+- STRICTLY between 30-60 characters (this is critical - count carefully)
 - Includes primary keywords
 - Clear and descriptive
 - Compelling for customers
+- Do NOT exceed 60 characters under any circumstances
 Only respond with the new title, nothing else.`;
 
   const userPrompt = `Current product title: "${product.title}"
@@ -132,10 +133,43 @@ Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}
 
-Generate an SEO-optimized title:`;
+Generate an SEO-optimized title (MUST be 30-60 characters):`;
 
-  const result = await generateCompletion(client, systemPrompt, userPrompt, 100);
-  return result.replace(/^["']|["']$/g, '') || product.title;
+  let result = await generateCompletion(client, systemPrompt, userPrompt, 100);
+  result = result.replace(/^["']|["']$/g, '').trim();
+  
+  if (!result) return product.title;
+  
+  if (result.length > 60) {
+    const truncated = result.substring(0, 57).replace(/\s+\S*$/, '');
+    result = truncated.length >= 30 ? truncated : result.substring(0, 60);
+  }
+  
+  if (result.length < 30) {
+    const original = product.title || "";
+    if (original.length >= 30 && original.length <= 60) {
+      return original;
+    }
+    if (original.length > 60) {
+      const trimmed = original.substring(0, 57).replace(/\s+\S*$/, '');
+      return trimmed.length >= 30 ? trimmed : original.substring(0, 60);
+    }
+    const vendor = product.vendor || "";
+    const productType = product.productType || "";
+    let padded = result;
+    if (vendor && !padded.toLowerCase().includes(vendor.toLowerCase())) {
+      padded = `${padded} - ${vendor}`;
+    }
+    if (padded.length < 30 && productType && !padded.toLowerCase().includes(productType.toLowerCase())) {
+      padded = `${padded} | ${productType}`;
+    }
+    if (padded.length >= 30) {
+      return padded.length > 60 ? padded.substring(0, 60) : padded;
+    }
+    return result;
+  }
+  
+  return result;
 }
 
 export async function generateDescriptionFix(product: Product): Promise<string> {
@@ -277,20 +311,42 @@ export async function generateHandleFix(product: Product): Promise<string> {
   const client = getAiClient(currentAiSettings);
   
   const systemPrompt = `You are an SEO expert. Generate an SEO-friendly URL handle/slug that:
-- Uses only lowercase letters, numbers, and hyphens
+- Uses ONLY lowercase letters, numbers, and hyphens (no other characters)
 - Is concise but descriptive (under 60 characters)
 - Contains relevant keywords
 - Is easy to read and remember
+- MUST NOT contain uppercase letters, spaces, underscores, or special characters
 Only respond with the new handle, nothing else. No slashes or special characters.`;
 
   const userPrompt = `Product title: "${product.title}"
 Current handle: "${product.handle || ""}"
 Product type: ${product.productType || "Unknown"}
 
-Generate an SEO-friendly URL handle:`;
+Generate an SEO-friendly URL handle (only lowercase, numbers, hyphens):`;
 
-  const handle = await generateCompletion(client, systemPrompt, userPrompt, 50);
-  return handle.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  let handle = await generateCompletion(client, systemPrompt, userPrompt, 50);
+  handle = handle
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .substring(0, 80);
+  
+  const handleWords = handle.split("-").filter(w => w.length > 0);
+  const hasRandomChars = /[0-9]{5,}|[a-f0-9]{8,}/i.test(handle);
+  
+  if (!handle || /^\d+$/.test(handle) || handleWords.length > 5 || hasRandomChars) {
+    const titleHandle = (product.title || "product")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "");
+    const titleWords = titleHandle.split("-").filter(w => w.length > 0);
+    const cleanHandle = titleWords.slice(0, 5).join("-").substring(0, 80);
+    return cleanHandle || "product";
+  }
+  
+  return handle;
 }
 
 export async function generateFixForIssue(

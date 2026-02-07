@@ -113,6 +113,7 @@ Database tables:
 - **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
 
 ## Recent Changes
+- 2026-02-07: Fixed SEO audit/fix cycle - Fixes now actually stick. Root causes: 1) Description audit was using meta description char rules on body HTML (fixed to 50-word minimum matching cleanup threshold), 2) AI title generation had no hard min/max enforcement (now enforces 30-60 chars with fallback padding using vendor/product type), 3) AI handle generation didn't validate against cleanup rules (now checks word count <=5, random chars, max 80), 4) Local DB was updated with AI-generated values instead of Shopify's actual response (now uses Shopify response data).
 - 2026-02-07: Persistent background job system - Replaced in-memory progress tracking with database-persisted jobs table. Added SSE (Server-Sent Events) for real-time progress streaming. Jobs survive tab/window close - auto-reconnects on page reload. Removed old polling endpoints.
 - 2026-02-07: Full SEO Cleanup feature - New "Full Cleanup" tab in SEO Tools that analyzes all products for 11 issue types and generates AI fixes. Successfully ran on 152 products: 63 titles shortened, 146 handles fixed, 152 product types set, 152 meta descriptions added, 87 image filenames fixed, 149 internal links added. Engine in server/seo-cleanup.ts, endpoints in routes.ts.
 - 2026-02-07: Quick Test mode - Toggle button in SEO Tools limits all tab analyses to 2 products for rapid verification. Uses React Context for global state, query key changes trigger react-query refetches.
