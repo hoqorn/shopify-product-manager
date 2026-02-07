@@ -32,11 +32,13 @@ import type { Shop, SeoIssue, SeoAudit } from "@shared/schema";
 type TabId = "agent" | "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export" | "cleanup";
 
 const QuickTestContext = createContext<{ quickTest: boolean; setQuickTest: (v: boolean) => void }>({ quickTest: false, setQuickTest: () => {} });
+const RefreshContext = createContext<{ refreshKey: number; triggerRefresh: () => void }>({ refreshKey: 0, triggerRefresh: () => {} });
 const QUICK_TEST_LIMIT = 2;
 
 function useQuickTestQuery(baseKey: string) {
   const { quickTest } = useContext(QuickTestContext);
-  const queryKey = quickTest ? `${baseKey}?limit=${QUICK_TEST_LIMIT}` : baseKey;
+  const { refreshKey } = useContext(RefreshContext);
+  const queryKey = quickTest ? `${baseKey}?limit=${QUICK_TEST_LIMIT}&r=${refreshKey}` : `${baseKey}?r=${refreshKey}`;
   return { queryKey, quickTest };
 }
 
@@ -717,26 +719,22 @@ function AuditTab() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
 
+  const { refreshKey } = useContext(RefreshContext);
+
   const { data: issues, isLoading: issuesLoading } = useQuery<SeoIssue[]>({
-    queryKey: ["/api/seo/issues"],
+    queryKey: [`/api/seo/issues?r=${refreshKey}`],
   });
 
   const { data: audit } = useQuery<SeoAudit | null>({
-    queryKey: ["/api/seo/audit"],
+    queryKey: [`/api/seo/audit?r=${refreshKey}`],
   });
+
+  const { triggerRefresh: auditTriggerRefresh } = useContext(RefreshContext);
 
   const runAuditMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/seo/audit"),
     onSuccess: () => {
-      const matchPredicate = (query: any) => {
-        const key = query.queryKey[0];
-        if (typeof key !== "string") return false;
-        return key.startsWith("/api/seo-tools/") ||
-               key.startsWith("/api/seo/") ||
-               key.startsWith("/api/products");
-      };
-      queryClient.removeQueries({ predicate: matchPredicate });
-      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
+      auditTriggerRefresh();
       toast({
         title: "Audit Complete",
         description: "SEO audit has been completed successfully.",
@@ -755,15 +753,7 @@ function AuditTab() {
     mutationFn: (issueId: string) =>
       apiRequest("POST", `/api/seo/issues/${issueId}/resolve`),
     onSuccess: () => {
-      const matchPredicate = (query: any) => {
-        const key = query.queryKey[0];
-        if (typeof key !== "string") return false;
-        return key.startsWith("/api/seo-tools/") ||
-               key.startsWith("/api/seo/") ||
-               key.startsWith("/api/products");
-      };
-      queryClient.removeQueries({ predicate: matchPredicate });
-      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
+      auditTriggerRefresh();
       toast({
         title: "Issue Resolved",
         description: "The issue has been marked as resolved.",
@@ -1155,17 +1145,11 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
     setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
   }, []);
 
+  const { triggerRefresh } = useContext(RefreshContext);
+
   const invalidateAll = useCallback(() => {
-    const matchPredicate = (query: any) => {
-      const key = query.queryKey[0];
-      if (typeof key !== "string") return false;
-      return key.startsWith("/api/seo-tools/") ||
-             key.startsWith("/api/seo/") ||
-             key.startsWith("/api/products");
-    };
-    queryClient.removeQueries({ predicate: matchPredicate });
-    queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
-  }, []);
+    triggerRefresh();
+  }, [triggerRefresh]);
 
   const pollProgress = useCallback(async () => {
     try {
@@ -1345,6 +1329,7 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
   onApplied?: () => void;
 }) {
   const { toast } = useToast();
+  const { triggerRefresh: fixTriggerRefresh } = useContext(RefreshContext);
   const [generating, setGenerating] = useState(false);
   const [fixes, setFixes] = useState<Record<string, { before: string; after: string }> | null>(null);
   const [applying, setApplying] = useState(false);
@@ -1434,15 +1419,7 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
       if (!res.ok) throw new Error(data.error || "Failed to apply fix");
       toast({ title: "Fix Applied", description: "Changes saved to Shopify successfully." });
       setFixes(null);
-      const matchPredicate = (query: any) => {
-        const key = query.queryKey[0];
-        if (typeof key !== "string") return false;
-        return key.startsWith("/api/seo-tools/") ||
-               key.startsWith("/api/seo/") ||
-               key.startsWith("/api/products");
-      };
-      queryClient.removeQueries({ predicate: matchPredicate });
-      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
+      fixTriggerRefresh();
       onApplied?.();
     } catch (error: any) {
       toast({ title: "Apply Error", description: error.message, variant: "destructive" });
@@ -2696,6 +2673,8 @@ export default function SeoToolsPage() {
   const tabParam = params?.tab as TabId | undefined;
   const [activeTab, setActiveTab] = useState<TabId>(tabParam && tabs.some(t => t.id === tabParam) ? tabParam : "agent");
   const [quickTest, setQuickTest] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const triggerRefresh = useCallback(() => setRefreshKey(k => k + 1), []);
 
   useEffect(() => {
     if (tabParam && tabs.some(t => t.id === tabParam)) {
@@ -2757,6 +2736,7 @@ export default function SeoToolsPage() {
         <Tag type="blue" size="md">Testing with 2 products only — toggle off to see all products</Tag>
       )}
 
+      <RefreshContext.Provider value={{ refreshKey, triggerRefresh }}>
       <QuickTestContext.Provider value={{ quickTest, setQuickTest }}>
         <Tabs
           selectedIndex={tabIndex >= 0 ? tabIndex : 0}
@@ -2797,6 +2777,7 @@ export default function SeoToolsPage() {
           </TabPanels>
         </Tabs>
       </QuickTestContext.Provider>
+      </RefreshContext.Provider>
     </div>
   );
 }
