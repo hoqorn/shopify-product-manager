@@ -18,7 +18,7 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
 };
 
 
-function getAiClient(settings?: AiProviderSettings): AiClient {
+export function getAiClient(settings?: AiProviderSettings): AiClient {
   const provider = settings?.provider || defaultAiProvider.provider;
   const model = settings?.model || DEFAULT_MODELS[provider];
 
@@ -63,7 +63,7 @@ function getAiClient(settings?: AiProviderSettings): AiClient {
   }
 }
 
-async function generateCompletion(
+export async function generateCompletion(
   client: AiClient,
   systemPrompt: string,
   userPrompt: string,

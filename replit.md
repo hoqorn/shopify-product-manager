@@ -56,7 +56,7 @@ Database tables:
 - **State Management**: Server-side state token generation for OAuth security (one-time use with TTL)
 - **HMAC Validation**: Cryptographic verification of all OAuth callbacks
 - **Timestamp Validation**: 5-minute window for OAuth request freshness
-- **Scopes**: `read_products`, `write_inventory`, `read_inventory`, `read_locations`
+- **Scopes**: `read_products`, `write_products`, `write_inventory`, `read_inventory`, `read_locations`
 
 ### Key Features
 - **Product Import**: Sync products from Shopify with full pagination support
@@ -69,6 +69,8 @@ Database tables:
 - **Product Backups**: Automatic and manual backup system
 - **Product Interlinking**: Internal link suggestion engine
 - **SEO Settings**: Comprehensive settings management (20 setting categories)
+- **Full SEO Cleanup**: Comprehensive AI-powered cleanup that analyzes all products, generates fixes for titles, descriptions, handles, product types, meta descriptions, alt text, image filenames, and internal links, then pushes all changes to Shopify
+- **Quick Test Mode**: Toggle to limit SEO analysis to 2 products for fast verification
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR
@@ -94,6 +96,8 @@ Database tables:
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks (auto-set in Replit)
 
 ## Recent Changes
+- 2026-02-07: Full SEO Cleanup feature - New "Full Cleanup" tab in SEO Tools that analyzes all products for 11 issue types and generates AI fixes. Successfully ran on 152 products: 63 titles shortened, 146 handles fixed, 152 product types set, 152 meta descriptions added, 87 image filenames fixed, 149 internal links added. Engine in server/seo-cleanup.ts, endpoints in routes.ts.
+- 2026-02-07: Quick Test mode - Toggle button in SEO Tools limits all tab analyses to 2 products for rapid verification. Uses React Context for global state, query key changes trigger react-query refetches.
 - 2026-02-07: SEO tools audit & fix - Fixed Freshness tab to analyze content quality (word count, HTML structure, key sections) instead of just sync age. Fixed Image Audit to resolve variant images via parent product lookup. Improved Link Audit with total/without-links/empty-description counts. Updated all frontend labels and empty states.
 - 2026-02-07: Added AI SEO Agent tab - ChatGPT-powered comprehensive SEO analysis across all categories (scores, keywords, content, images, freshness, links, interlinking). Streams structured JSON report with overall grade, per-category findings, prioritized recommendations, and quick wins.
 - 2026-02-07: Consolidated BulkFixButton component - removed duplicate bulk fix implementation from AuditTab, now all tabs use the shared BulkFixButton. Fixed backend to accept explicit productIds without requiring seoIssues database entries.

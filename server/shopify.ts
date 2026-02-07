@@ -212,6 +212,8 @@ export interface ShopifyProductUpdate {
   title?: string;
   body_html?: string;
   handle?: string;
+  product_type?: string;
+  metafields_global_description_tag?: string;
   images?: Array<{ id: number; alt: string }>;
 }
 

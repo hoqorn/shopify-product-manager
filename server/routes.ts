@@ -19,6 +19,7 @@ import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateConten
 import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
+import { cleanupProgress, resetCleanupProgress, addCleanupLog, analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
 
 // Progress tracking for bulk fix operations
 interface BulkFixProgress {
@@ -1192,6 +1193,377 @@ export async function registerRoutes(
         bulkFixProgress.status = "error";
         bulkFixProgress.error = "Failed to complete bulk fix";
         addProgressLog("Error: Failed to complete bulk fix", "error");
+      }
+    })();
+  });
+
+  // ========== Full SEO Cleanup Endpoints ==========
+
+  app.get("/api/seo/cleanup/progress", (req, res) => {
+    const lastLogIndex = parseInt(req.query.lastLogIndex as string) || 0;
+    const newLogs = cleanupProgress.logs.slice(lastLogIndex);
+    res.json({
+      ...cleanupProgress,
+      logs: newLogs,
+      lastLogIndex: cleanupProgress.logs.length,
+    });
+  });
+
+  app.post("/api/seo/cleanup/stop", (req, res) => {
+    if (cleanupProgress.status !== "idle" && cleanupProgress.status !== "complete" && cleanupProgress.status !== "error") {
+      cleanupProgress.status = "stopped";
+      addCleanupLog("Cleanup stopped by user.", "info");
+      res.json({ success: true });
+    } else {
+      res.json({ success: false, message: "No cleanup is currently running" });
+    }
+  });
+
+  app.post("/api/seo/cleanup/start", async (req, res) => {
+    if (cleanupProgress.status === "analyzing" || cleanupProgress.status === "generating" || cleanupProgress.status === "applying") {
+      return res.status(409).json({ error: "Cleanup is already running" });
+    }
+
+    resetCleanupProgress();
+    cleanupProgress.status = "analyzing";
+    cleanupProgress.startedAt = Date.now();
+    addCleanupLog("Starting comprehensive SEO cleanup...", "info");
+
+    res.json({ success: true, message: "Cleanup started. Poll /api/seo/cleanup/progress for updates." });
+
+    (async () => {
+      try {
+        const shop = await storage.getActiveShop();
+        if (!shop || !shop.accessToken) {
+          cleanupProgress.status = "error";
+          addCleanupLog("Error: No shop connected or access token missing", "error");
+          return;
+        }
+
+        if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+          cleanupProgress.status = "error";
+          addCleanupLog("Error: OpenAI API key is not configured", "error");
+          return;
+        }
+
+        const settings = await storage.getSettings(shop.id);
+        const aiSettings = settings?.aiProvider || defaultSettings.aiProvider;
+        setAiSettings(aiSettings);
+
+        const products = await storage.getProducts(shop.id);
+        cleanupProgress.total = products.length;
+        addCleanupLog(`Found ${products.length} products to analyze`, "info");
+
+        // Phase 1: Build interlinking map
+        cleanupProgress.phase = "Building product relationship map...";
+        addCleanupLog("Building product relationship map for internal linking...", "info");
+        const interlinkMap = buildInterlinkMap(products);
+
+        // Phase 2: Analyze all products
+        cleanupProgress.phase = "Analyzing products for SEO issues...";
+        addCleanupLog("Analyzing all products for SEO issues...", "info");
+
+        const productPlans: Array<{
+          product: typeof products[0];
+          issues: ReturnType<typeof analyzeProductIssues>;
+          issueList: string[];
+        }> = [];
+
+        for (let i = 0; i < products.length; i++) {
+          if (cleanupProgress.status === "stopped") break;
+          const product = products[i];
+          const issues = analyzeProductIssues(product, products, interlinkMap);
+          const issueList = getIssuesList(issues);
+          cleanupProgress.current = i + 1;
+          cleanupProgress.analyzed = i + 1;
+
+          if (issueList.length > 0) {
+            productPlans.push({ product, issues, issueList });
+          }
+        }
+
+        if (cleanupProgress.status === "stopped") {
+          addCleanupLog("Cleanup stopped during analysis phase.", "info");
+          return;
+        }
+
+        const needsFix = productPlans.length;
+        const skipped = products.length - needsFix;
+        addCleanupLog(`Analysis complete: ${needsFix} products need fixes, ${skipped} already optimized`, "info");
+
+        // Phase 3: Generate AI fixes and apply to Shopify
+        cleanupProgress.status = "generating";
+        cleanupProgress.phase = "Generating AI fixes and applying to Shopify...";
+        cleanupProgress.current = 0;
+        cleanupProgress.total = needsFix;
+
+        const BATCH_SIZE = 10;
+        const totalBatches = Math.ceil(needsFix / BATCH_SIZE);
+        cleanupProgress.totalBatches = totalBatches;
+
+        const report: CleanupReport = {
+          totalProducts: products.length,
+          productsAnalyzed: products.length,
+          productsFixed: 0,
+          productsSkipped: skipped,
+          errors: 0,
+          changes: {
+            titlesShortened: 0,
+            keywordsAdded: 0,
+            stuffingRemoved: 0,
+            handlesFixed: 0,
+            descriptionsRewritten: 0,
+            metaDescriptionsAdded: 0,
+            productTypesSet: 0,
+            altTextAdded: 0,
+            imageFilenamesFixed: 0,
+            contentRefreshed: 0,
+            internalLinksAdded: 0,
+          },
+          manualAttentionNeeded: [],
+          sampleChanges: [],
+        };
+
+        for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
+          if ((cleanupProgress.status as string) === "stopped") break;
+
+          const batchStart = batchIndex * BATCH_SIZE;
+          const batchEnd = Math.min(batchStart + BATCH_SIZE, needsFix);
+          const batch = productPlans.slice(batchStart, batchEnd);
+
+          cleanupProgress.batch = batchIndex + 1;
+          addCleanupLog(`━━━ Batch ${batchIndex + 1}/${totalBatches} (products ${batchStart + 1}-${batchEnd}) ━━━`, "batch");
+
+          for (let i = 0; i < batch.length; i++) {
+            if ((cleanupProgress.status as string) === "stopped") break;
+            const { product, issues, issueList } = batch[i];
+            cleanupProgress.current = batchStart + i + 1;
+
+            try {
+              addCleanupLog(`Processing "${product.title}" (${issueList.length} issues)...`, "info");
+
+              const shopifyUpdates: Record<string, any> = {};
+              const dbUpdates: Record<string, any> = {};
+
+              // Generate title fix (covers shortening, keywords, stuffing)
+              if (issues.needsTitleShortening || issues.needsKeywordsInTitle || issues.hasKeywordStuffing) {
+                const newTitle = await generateFieldFix(product, "title");
+                shopifyUpdates.title = newTitle;
+                dbUpdates.title = newTitle;
+
+                if (report.sampleChanges.length < 20) {
+                  report.sampleChanges.push({
+                    productId: product.id, title: product.title,
+                    field: "Title", before: product.title, after: newTitle,
+                  });
+                }
+
+                if (issues.needsTitleShortening) report.changes.titlesShortened++;
+                if (issues.needsKeywordsInTitle) report.changes.keywordsAdded++;
+                if (issues.hasKeywordStuffing) report.changes.stuffingRemoved++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Generate handle fix
+              if (issues.needsHandleFix) {
+                const newHandle = await generateFieldFix(product, "handle");
+                shopifyUpdates.handle = newHandle;
+                dbUpdates.handle = newHandle;
+
+                if (report.sampleChanges.length < 20) {
+                  report.sampleChanges.push({
+                    productId: product.id, title: product.title,
+                    field: "URL Handle", before: product.handle || "(none)", after: newHandle,
+                  });
+                }
+                report.changes.handlesFixed++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Generate product type
+              if (issues.needsProductType) {
+                const newType = await generateProductTypeFix(product);
+                shopifyUpdates.product_type = newType;
+                dbUpdates.productType = newType;
+
+                if (report.sampleChanges.length < 20) {
+                  report.sampleChanges.push({
+                    productId: product.id, title: product.title,
+                    field: "Product Type", before: "(none)", after: newType,
+                  });
+                }
+                report.changes.productTypesSet++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Generate description rewrite (covers duplicates, short/long, content refresh)
+              if (issues.needsDescriptionRewrite || issues.needsContentRefresh) {
+                const newDesc = await generateFieldFix(product, "description", true);
+                shopifyUpdates.body_html = newDesc;
+                dbUpdates.description = newDesc;
+
+                if (issues.needsDescriptionRewrite) report.changes.descriptionsRewritten++;
+                if (issues.needsContentRefresh) report.changes.contentRefreshed++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Add internal links (only if description wasn't completely rewritten)
+              if (issues.needsInternalLinks && issues.relatedProducts.length > 0) {
+                const descToLink = shopifyUpdates.body_html || product.description || "";
+                const withLinks = await generateInternalLinks(
+                  { ...product, description: descToLink },
+                  issues.relatedProducts
+                );
+                shopifyUpdates.body_html = withLinks;
+                dbUpdates.description = withLinks;
+                report.changes.internalLinksAdded++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Generate meta description
+              if (issues.needsMetaDescription) {
+                const metaDesc = await generateMetaDescription(product);
+                shopifyUpdates.metafields_global_description_tag = metaDesc;
+                report.changes.metaDescriptionsAdded++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Generate alt text
+              if (issues.needsAltText) {
+                const newAlt = await generateFieldFix(product, "imageAlt");
+                dbUpdates.imageAlt = newAlt;
+
+                let imageId = product.imageId;
+                if (!imageId && product.imageUrl) {
+                  const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
+                  if (imageData) {
+                    imageId = imageData.imageId;
+                    await storage.updateProduct(product.id, { imageId: imageData.imageId });
+                  }
+                }
+
+                if (imageId && product.imageUrl) {
+                  const newFilename = issues.needsImageFilename
+                    ? await generateFieldFix(product, "imageFilename")
+                    : null;
+                  
+                  const newImage = await replaceProductImage(
+                    shop.shopDomain, shop.accessToken, product.shopifyProductId,
+                    imageId, product.imageUrl,
+                    newFilename || product.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+                    newAlt
+                  );
+                  if (newImage) {
+                    dbUpdates.imageUrl = newImage.src;
+                    dbUpdates.imageAlt = newImage.alt || newAlt;
+                    dbUpdates.imageId = newImage.id.toString();
+                    if (issues.needsImageFilename) report.changes.imageFilenamesFixed++;
+                  }
+                }
+
+                report.changes.altTextAdded++;
+                cleanupProgress.fixesGenerated++;
+              } else if (issues.needsImageFilename && product.imageUrl) {
+                const newFilename = await generateFieldFix(product, "imageFilename");
+                let imageId = product.imageId;
+                if (!imageId) {
+                  const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
+                  if (imageData) {
+                    imageId = imageData.imageId;
+                    await storage.updateProduct(product.id, { imageId: imageData.imageId });
+                  }
+                }
+                if (imageId) {
+                  const newImage = await replaceProductImage(
+                    shop.shopDomain, shop.accessToken, product.shopifyProductId,
+                    imageId, product.imageUrl,
+                    newFilename,
+                    product.imageAlt || product.title
+                  );
+                  if (newImage) {
+                    dbUpdates.imageUrl = newImage.src;
+                    dbUpdates.imageId = newImage.id.toString();
+                  }
+                }
+                report.changes.imageFilenamesFixed++;
+                cleanupProgress.fixesGenerated++;
+              }
+
+              // Flag products with no image at all for manual attention
+              if (!product.imageUrl) {
+                report.manualAttentionNeeded.push({
+                  productId: product.id,
+                  title: product.title,
+                  reason: "No product image - needs a real product photo uploaded manually",
+                });
+              }
+
+              // Apply to Shopify
+              if (Object.keys(shopifyUpdates).length > 0) {
+                cleanupProgress.phase = `Pushing to Shopify: "${product.title}"`;
+                await updateShopifyProduct(
+                  shop.shopDomain, shop.accessToken,
+                  product.shopifyProductId, shopifyUpdates
+                );
+              }
+
+              // Update local DB
+              if (Object.keys(dbUpdates).length > 0) {
+                await storage.updateProduct(product.id, dbUpdates);
+              }
+
+              report.productsFixed++;
+              cleanupProgress.fixesApplied++;
+              addCleanupLog(`✓ Fixed "${product.title}" (${issueList.length} issues resolved)`, "success");
+
+            } catch (err: any) {
+              console.error(`Error fixing product ${product.id}:`, err);
+              report.errors++;
+              cleanupProgress.errors++;
+              addCleanupLog(`✗ Error fixing "${product.title}": ${err.message || "Unknown error"}`, "error");
+              report.manualAttentionNeeded.push({
+                productId: product.id,
+                title: product.title,
+                reason: `Error during fix: ${err.message || "Unknown error"}`,
+              });
+            }
+
+            // Rate limiting delay
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+        }
+
+        if ((cleanupProgress.status as string) === "stopped") {
+          addCleanupLog(`Stopped. Fixed ${report.productsFixed} of ${needsFix} products.`, "info");
+          cleanupProgress.report = report;
+        } else {
+          cleanupProgress.status = "complete";
+          cleanupProgress.report = report;
+          addCleanupLog(`━━━ Cleanup Complete ━━━`, "batch");
+          addCleanupLog(`Products analyzed: ${report.productsAnalyzed}`, "info");
+          addCleanupLog(`Products fixed: ${report.productsFixed}`, "success");
+          addCleanupLog(`Products skipped (already optimized): ${report.productsSkipped}`, "info");
+          if (report.errors > 0) addCleanupLog(`Errors: ${report.errors}`, "error");
+          addCleanupLog(`Titles shortened: ${report.changes.titlesShortened}`, "info");
+          addCleanupLog(`Keywords added to titles: ${report.changes.keywordsAdded}`, "info");
+          addCleanupLog(`Keyword stuffing fixed: ${report.changes.stuffingRemoved}`, "info");
+          addCleanupLog(`URL handles optimized: ${report.changes.handlesFixed}`, "info");
+          addCleanupLog(`Descriptions rewritten: ${report.changes.descriptionsRewritten}`, "info");
+          addCleanupLog(`Meta descriptions added: ${report.changes.metaDescriptionsAdded}`, "info");
+          addCleanupLog(`Product types set: ${report.changes.productTypesSet}`, "info");
+          addCleanupLog(`Alt text added: ${report.changes.altTextAdded}`, "info");
+          addCleanupLog(`Image filenames fixed: ${report.changes.imageFilenamesFixed}`, "info");
+          addCleanupLog(`Content refreshed: ${report.changes.contentRefreshed}`, "info");
+          addCleanupLog(`Internal links added: ${report.changes.internalLinksAdded}`, "info");
+          if (report.manualAttentionNeeded.length > 0) {
+            addCleanupLog(`${report.manualAttentionNeeded.length} products need manual attention`, "warning");
+          }
+        }
+
+      } catch (error: any) {
+        console.error("Error in SEO cleanup:", error);
+        cleanupProgress.status = "error";
+        addCleanupLog(`Fatal error: ${error.message || "Unknown error"}`, "error");
       }
     })();
   });

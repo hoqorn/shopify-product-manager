@@ -29,7 +29,7 @@ import { useState, useMemo, useCallback, useRef, useEffect, createContext, useCo
 import { useLocation, useRoute } from "wouter";
 import type { Shop, SeoIssue, SeoAudit } from "@shared/schema";
 
-type TabId = "agent" | "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
+type TabId = "agent" | "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export" | "cleanup";
 
 const QuickTestContext = createContext<{ quickTest: boolean; setQuickTest: (v: boolean) => void }>({ quickTest: false, setQuickTest: () => {} });
 const QUICK_TEST_LIMIT = 2;
@@ -41,6 +41,7 @@ function useQuickTestQuery(baseKey: string) {
 }
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof BarChart3; description: string }> = [
+  { id: "cleanup", label: "Full Cleanup", icon: Zap, description: "Comprehensive SEO cleanup" },
   { id: "agent", label: "AI Agent", icon: Bot, description: "AI-powered SEO analysis" },
   { id: "audit", label: "Audit & Fix", icon: Wand2, description: "AI-powered bulk fix" },
   { id: "scores", label: "SEO Scores", icon: BarChart3, description: "Product SEO grades" },
@@ -88,6 +89,305 @@ interface AgentReport {
     explanation: string;
   }>;
   quickWins: string[];
+}
+
+function CleanupTab() {
+  const { toast } = useToast();
+  const [isRunning, setIsRunning] = useState(false);
+  const [lastLogIndex, setLastLogIndex] = useState(0);
+  const [accumulatedLogs, setAccumulatedLogs] = useState<Array<{ message: string; level: string; timestamp: number }>>([]);
+  const logContainerRef = useRef<HTMLDivElement>(null);
+
+  const { data: progressData } = useQuery<any>({
+    queryKey: ["/api/seo/cleanup/progress", lastLogIndex],
+    queryFn: async () => {
+      const res = await fetch(`/api/seo/cleanup/progress?lastLogIndex=${lastLogIndex}`);
+      return res.json();
+    },
+    refetchInterval: isRunning ? 2000 : false,
+    enabled: isRunning,
+  });
+
+  const progress = progressData || {
+    status: "idle",
+    phase: "",
+    current: 0,
+    total: 0,
+    batch: 0,
+    totalBatches: 0,
+    analyzed: 0,
+    fixesGenerated: 0,
+    fixesApplied: 0,
+    errors: 0,
+    logs: [],
+    report: null,
+  };
+
+  useEffect(() => {
+    if (progressData?.logs && progressData.logs.length > 0) {
+      setAccumulatedLogs(prev => [...prev, ...progressData.logs]);
+      setLastLogIndex(progressData.lastLogIndex || 0);
+    }
+  }, [progressData]);
+
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [accumulatedLogs]);
+
+  useEffect(() => {
+    if (progress.status === "complete" || progress.status === "error" || progress.status === "stopped") {
+      if (isRunning) {
+        setIsRunning(false);
+        if (progress.status === "complete") {
+          toast({ title: "Cleanup Complete", description: "Full SEO cleanup has finished successfully." });
+        } else if (progress.status === "error") {
+          toast({ title: "Cleanup Error", description: "An error occurred during cleanup.", variant: "destructive" });
+        } else if (progress.status === "stopped") {
+          toast({ title: "Cleanup Stopped", description: "Cleanup was stopped by user." });
+        }
+      }
+    }
+  }, [progress.status]);
+
+  const handleStart = async () => {
+    try {
+      setAccumulatedLogs([]);
+      setLastLogIndex(0);
+      await apiRequest("POST", "/api/seo/cleanup/start");
+      setIsRunning(true);
+    } catch (err) {
+      toast({ title: "Failed to Start", description: err instanceof Error ? err.message : "Could not start cleanup", variant: "destructive" });
+    }
+  };
+
+  const handleStop = async () => {
+    try {
+      await apiRequest("POST", "/api/seo/cleanup/stop");
+    } catch (err) {
+      toast({ title: "Failed to Stop", description: err instanceof Error ? err.message : "Could not stop cleanup", variant: "destructive" });
+    }
+  };
+
+  const getLogColor = (level: string) => {
+    switch (level) {
+      case "success": return "#42be65";
+      case "error": return "#da1e28";
+      case "batch": return "#4589ff";
+      case "warning": return "#f1c21b";
+      default: return "#c6c6c6";
+    }
+  };
+
+  const getStatusTag = (status: string) => {
+    switch (status) {
+      case "analyzing": return <Tag type="blue" size="sm">Analyzing</Tag>;
+      case "generating": return <Tag type="teal" size="sm">Generating</Tag>;
+      case "applying": return <Tag type="purple" size="sm">Applying</Tag>;
+      case "complete": return <Tag type="green" size="sm">Complete</Tag>;
+      case "error": return <Tag type="red" size="sm">Error</Tag>;
+      case "stopped": return <Tag type="gray" size="sm">Stopped</Tag>;
+      default: return null;
+    }
+  };
+
+  const isActive = progress.status === "analyzing" || progress.status === "generating" || progress.status === "applying";
+  const pct = progress.total > 0 ? Math.round((progress.current / progress.total) * 100) : 0;
+
+  return (
+    <div className="space-y-4">
+      <Tile>
+        <div style={{ marginBottom: "1rem" }}>
+          <h4 className="section-title flex-gap" style={{ marginBottom: "0.5rem" }}>
+            <Zap className="w-5 h-5" />
+            Full SEO Cleanup
+          </h4>
+          <p className="text-secondary text-sm" style={{ marginBottom: "0.75rem" }}>
+            Comprehensive AI-powered cleanup of all SEO issues across every product. This will analyze all products, generate fixes with AI, and push changes directly to your Shopify store.
+          </p>
+          <div className="flex-gap" style={{ alignItems: "center" }}>
+            <AlertTriangle className="w-4 h-4" style={{ color: "#f1c21b", flexShrink: 0 }} />
+            <Tag type="warm-gray" size="sm">This will modify your Shopify products. Make sure you have a backup before proceeding.</Tag>
+          </div>
+        </div>
+        <div className="flex-gap">
+          <Button
+            kind="primary"
+            size="md"
+            onClick={handleStart}
+            disabled={isRunning || isActive}
+            renderIcon={() => <Zap className="w-4 h-4" />}
+          >
+            Start Full Cleanup
+          </Button>
+          {isRunning && (
+            <Button
+              kind="danger--ghost"
+              size="md"
+              onClick={handleStop}
+              renderIcon={() => <Square className="w-4 h-4" />}
+            >
+              Stop
+            </Button>
+          )}
+        </div>
+      </Tile>
+
+      {progress.status !== "idle" && (
+        <Tile>
+          <div style={{ marginBottom: "1rem" }}>
+            <div className="flex-between" style={{ marginBottom: "0.5rem" }}>
+              <span className="font-medium text-sm">{progress.phase}</span>
+              {getStatusTag(progress.status)}
+            </div>
+            <ProgressBar
+              label={`${progress.current} / ${progress.total}`}
+              value={pct}
+            />
+          </div>
+          <div className="flex-gap" style={{ flexWrap: "wrap" }}>
+            <Tag type="blue" size="sm">Analyzed: {progress.analyzed}</Tag>
+            <Tag type="teal" size="sm">Fixes Generated: {progress.fixesGenerated}</Tag>
+            <Tag type="purple" size="sm">Fixes Applied: {progress.fixesApplied}</Tag>
+            <Tag type="red" size="sm">Errors: {progress.errors}</Tag>
+          </div>
+        </Tile>
+      )}
+
+      {accumulatedLogs.length > 0 && (
+        <div
+          ref={logContainerRef}
+          style={{
+            backgroundColor: "#1a1a2e",
+            color: "#e0e0e0",
+            fontFamily: "monospace",
+            padding: "16px",
+            borderRadius: "8px",
+            maxHeight: "400px",
+            overflowY: "auto" as const,
+            fontSize: "0.8125rem",
+            lineHeight: "1.6",
+          }}
+        >
+          {accumulatedLogs.map((log, idx) => (
+            <div key={idx} style={{ color: getLogColor(log.level) }}>
+              {log.message}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {progress.report && (
+        <div className="space-y-4">
+          <Tile>
+            <h4 className="section-title" style={{ marginBottom: "1rem" }}>Summary</h4>
+            <div className="stats-grid">
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: "2rem", fontWeight: 700 }}>{progress.report.totalProducts}</div>
+                <div className="text-secondary text-sm">Total Products</div>
+              </div>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: "2rem", fontWeight: 700, color: "#42be65" }}>{progress.report.productsFixed}</div>
+                <div className="text-secondary text-sm">Products Fixed</div>
+              </div>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: "2rem", fontWeight: 700, color: "#8e6a00" }}>{progress.report.productsSkipped}</div>
+                <div className="text-secondary text-sm">Skipped</div>
+              </div>
+              <div style={{ textAlign: "center" }}>
+                <div style={{ fontSize: "2rem", fontWeight: 700, color: "#da1e28" }}>{progress.report.errors}</div>
+                <div className="text-secondary text-sm">Errors</div>
+              </div>
+            </div>
+          </Tile>
+
+          <Tile>
+            <h4 className="section-title" style={{ marginBottom: "1rem" }}>Changes Breakdown</h4>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: "0.75rem" }}>
+              {[
+                { label: "Titles Shortened", value: progress.report.changes.titlesShortened },
+                { label: "Keywords Added", value: progress.report.changes.keywordsAdded },
+                { label: "Stuffing Removed", value: progress.report.changes.stuffingRemoved },
+                { label: "Handles Fixed", value: progress.report.changes.handlesFixed },
+                { label: "Descriptions Rewritten", value: progress.report.changes.descriptionsRewritten },
+                { label: "Meta Descriptions Added", value: progress.report.changes.metaDescriptionsAdded },
+                { label: "Product Types Set", value: progress.report.changes.productTypesSet },
+                { label: "Alt Text Added", value: progress.report.changes.altTextAdded },
+                { label: "Image Filenames Fixed", value: progress.report.changes.imageFilenamesFixed },
+                { label: "Content Refreshed", value: progress.report.changes.contentRefreshed },
+                { label: "Internal Links Added", value: progress.report.changes.internalLinksAdded },
+              ].map((item, idx) => (
+                <Tile key={idx}>
+                  <div style={{ textAlign: "center", padding: "0.25rem 0" }}>
+                    <div style={{ fontSize: "1.5rem", fontWeight: 700 }}>{item.value}</div>
+                    <div className="text-secondary" style={{ fontSize: "0.75rem" }}>{item.label}</div>
+                  </div>
+                </Tile>
+              ))}
+            </div>
+          </Tile>
+
+          {progress.report.sampleChanges && progress.report.sampleChanges.length > 0 && (
+            <Tile>
+              <h4 className="section-title" style={{ marginBottom: "1rem" }}>Sample Changes</h4>
+              <div className="space-y-4">
+                {progress.report.sampleChanges.map((change: any, idx: number) => (
+                  <div key={idx} style={{ padding: "0.75rem", border: "1px solid var(--cds-border-subtle)", borderRadius: "4px" }}>
+                    <div className="flex-between" style={{ marginBottom: "0.5rem" }}>
+                      <span className="font-medium text-sm">{change.title}</span>
+                      <Tag type="cyan" size="sm">{change.field}</Tag>
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+                      <div>
+                        <div className="text-secondary" style={{ fontSize: "0.75rem", marginBottom: "0.25rem" }}>Before</div>
+                        <div style={{ fontSize: "0.8125rem", padding: "0.5rem", background: "var(--cds-layer-02)", borderRadius: "4px", wordBreak: "break-word" }}>
+                          {change.before || "(empty)"}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-secondary" style={{ fontSize: "0.75rem", marginBottom: "0.25rem" }}>After</div>
+                        <div style={{ fontSize: "0.8125rem", padding: "0.5rem", background: "var(--cds-layer-02)", borderRadius: "4px", wordBreak: "break-word" }}>
+                          {change.after || "(empty)"}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Tile>
+          )}
+
+          {progress.report.manualAttentionNeeded && progress.report.manualAttentionNeeded.length > 0 && (
+            <Tile>
+              <h4 className="section-title flex-gap" style={{ marginBottom: "1rem" }}>
+                <AlertTriangle className="w-5 h-5" style={{ color: "#f1c21b" }} />
+                Manual Attention Needed
+              </h4>
+              <div className="space-y-4">
+                {progress.report.manualAttentionNeeded.map((item: any, idx: number) => (
+                  <div key={idx} style={{ padding: "0.5rem 0.75rem", border: "1px solid var(--cds-border-subtle)", borderRadius: "4px", borderLeft: "4px solid #f1c21b" }}>
+                    <div className="font-medium text-sm">{item.title}</div>
+                    <div className="text-secondary text-sm">{item.reason}</div>
+                  </div>
+                ))}
+              </div>
+            </Tile>
+          )}
+        </div>
+      )}
+
+      {progress.status === "idle" && accumulatedLogs.length === 0 && (
+        <Tile>
+          <div className="empty-state">
+            <Zap />
+            <h3>Full SEO Cleanup</h3>
+            <p>Click "Start Full Cleanup" to analyze all products, generate AI fixes, and push them to your Shopify store.</p>
+          </div>
+        </Tile>
+      )}
+    </div>
+  );
 }
 
 function AiAgentTab() {
@@ -2464,6 +2764,7 @@ export default function SeoToolsPage() {
             })}
           </TabList>
           <TabPanels>
+            <TabPanel><CleanupTab /></TabPanel>
             <TabPanel><AiAgentTab /></TabPanel>
             <TabPanel><AuditTab /></TabPanel>
             <TabPanel><ScoresTab /></TabPanel>
