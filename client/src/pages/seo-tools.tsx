@@ -22,15 +22,17 @@ import {
   BarChart3, Search, FileText, Image, Clock, Link2, Download, AlertTriangle,
   CheckCircle, XCircle, Copy, ChevronDown, ChevronUp, TrendingUp, Shield,
   Type, Globe, RefreshCw, GitBranch, ArrowRight, Layers, Wand2,
-  Loader2, Square, Filter, Info, AlertCircle, CheckSquare,
+  Loader2, Square, Filter, Info, AlertCircle, CheckSquare, Bot,
+  Zap, Target, Star, ArrowUpRight,
 } from "lucide-react";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useLocation, useRoute } from "wouter";
 import type { Shop, SeoIssue, SeoAudit } from "@shared/schema";
 
-type TabId = "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
+type TabId = "agent" | "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof BarChart3; description: string }> = [
+  { id: "agent", label: "AI Agent", icon: Bot, description: "AI-powered SEO analysis" },
   { id: "audit", label: "Audit & Fix", icon: Wand2, description: "AI-powered bulk fix" },
   { id: "scores", label: "SEO Scores", icon: BarChart3, description: "Product SEO grades" },
   { id: "keywords", label: "Keywords", icon: Type, description: "Keyword density" },
@@ -57,6 +59,329 @@ interface LogEntry {
   message: string;
   type: "info" | "success" | "error" | "batch";
   timestamp: Date;
+}
+
+interface AgentReport {
+  overallGrade: string;
+  overallSummary: string;
+  categories: Array<{
+    name: string;
+    grade: string;
+    status: "good" | "warning" | "critical";
+    finding: string;
+    recommendations: string[];
+  }>;
+  topPriorities: Array<{
+    priority: number;
+    action: string;
+    impact: "high" | "medium" | "low";
+    effort: "easy" | "medium" | "hard";
+    explanation: string;
+  }>;
+  quickWins: string[];
+}
+
+function AiAgentTab() {
+  const { toast } = useToast();
+  const [analyzing, setAnalyzing] = useState(false);
+  const [report, setReport] = useState<AgentReport | null>(null);
+  const [rawResponse, setRawResponse] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const runAnalysis = async () => {
+    setAnalyzing(true);
+    setReport(null);
+    setRawResponse("");
+    setError(null);
+
+    try {
+      const response = await fetch("/api/seo/ai-agent", { method: "POST" });
+
+      if (!response.ok) {
+        let errMsg = "Failed to run analysis";
+        try { const d = await response.json(); errMsg = d.error || errMsg; } catch {}
+        throw new Error(errMsg);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("No response stream");
+
+      const decoder = new TextDecoder();
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const text = decoder.decode(value, { stream: true });
+        const lines = text.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.done) {
+                try {
+                  let jsonStr = accumulated.trim();
+                  if (jsonStr.startsWith("```json")) jsonStr = jsonStr.replace(/^```json\s*/, "").replace(/```\s*$/, "");
+                  if (jsonStr.startsWith("```")) jsonStr = jsonStr.replace(/^```\s*/, "").replace(/```\s*$/, "");
+                  const jsonMatch = jsonStr.match(/\{[\s\S]*\}/);
+                  if (jsonMatch) jsonStr = jsonMatch[0];
+                  const parsed = JSON.parse(jsonStr);
+                  setReport({
+                    overallGrade: parsed.overallGrade || "?",
+                    overallSummary: parsed.overallSummary || "Analysis complete.",
+                    categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+                    topPriorities: Array.isArray(parsed.topPriorities) ? parsed.topPriorities : [],
+                    quickWins: Array.isArray(parsed.quickWins) ? parsed.quickWins : [],
+                  });
+                } catch (e) {
+                  console.error("Failed to parse AI response:", e);
+                  setError("AI returned an unexpected format. Please try again.");
+                }
+              } else if (data.content) {
+                accumulated += data.content;
+                setRawResponse(accumulated);
+              } else if (data.error) {
+                throw new Error(data.error);
+              }
+            } catch (e) {
+              if (e instanceof Error && e.message !== "Failed to parse AI response:") {
+                // Skip JSON parse errors for SSE chunks
+              }
+            }
+          }
+        }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Analysis failed";
+      setError(msg);
+      toast({ title: "Analysis Failed", description: msg, variant: "destructive" });
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const getGradeColor = (grade: string) => {
+    switch (grade) {
+      case "A": return "#0e6027";
+      case "B": return "#0043ce";
+      case "C": return "#8e6a00";
+      case "D": return "#ba4e00";
+      case "F": return "#da1e28";
+      default: return "#525252";
+    }
+  };
+
+  const getStatusTag = (status: string) => {
+    switch (status) {
+      case "good": return <Tag type="green" size="sm">Good</Tag>;
+      case "warning": return <Tag type="purple" size="sm">Needs Work</Tag>;
+      case "critical": return <Tag type="red" size="sm">Critical</Tag>;
+      default: return <Tag type="gray" size="sm">{status}</Tag>;
+    }
+  };
+
+  const getImpactTag = (impact: string) => {
+    switch (impact) {
+      case "high": return <Tag type="red" size="sm">High Impact</Tag>;
+      case "medium": return <Tag type="purple" size="sm">Medium</Tag>;
+      case "low": return <Tag type="teal" size="sm">Low</Tag>;
+      default: return null;
+    }
+  };
+
+  const getEffortTag = (effort: string) => {
+    switch (effort) {
+      case "easy": return <Tag type="green" size="sm">Easy</Tag>;
+      case "medium": return <Tag type="cyan" size="sm">Medium</Tag>;
+      case "hard": return <Tag type="purple" size="sm">Hard</Tag>;
+      default: return null;
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Tile>
+        <div className="flex-between">
+          <div>
+            <h4 className="section-title flex-gap">
+              <Bot className="w-5 h-5" />
+              AI SEO Agent
+            </h4>
+            <p className="text-secondary text-sm">
+              ChatGPT analyzes all your SEO data across every category and gives you a prioritized improvement plan
+            </p>
+          </div>
+          <Button
+            kind="primary"
+            size="md"
+            onClick={runAnalysis}
+            disabled={analyzing}
+            renderIcon={() => analyzing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+          >
+            {analyzing ? "Analyzing..." : "Run AI Analysis"}
+          </Button>
+        </div>
+      </Tile>
+
+      {analyzing && !report && (
+        <Tile>
+          <div style={{ textAlign: 'center', padding: '2rem' }}>
+            <Loader2 className="w-8 h-8 animate-spin" style={{ margin: '0 auto 1rem', color: '#0043ce' }} />
+            <h4 className="font-medium mb-2">ChatGPT is analyzing your store...</h4>
+            <p className="text-secondary text-sm">Checking SEO scores, keywords, content, images, links, and more</p>
+            {rawResponse && (
+              <div style={{ marginTop: '1rem', textAlign: 'left', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.75rem', maxHeight: '100px', overflowY: 'auto', fontSize: '0.75rem', color: '#525252' }}>
+                <span style={{ opacity: 0.5 }}>Generating report...</span>
+              </div>
+            )}
+          </div>
+        </Tile>
+      )}
+
+      {error && !report && !analyzing && (
+        <Tile>
+          <div className="empty-state">
+            <AlertTriangle style={{ color: '#da1e28' }} />
+            <h3>Analysis Failed</h3>
+            <p>{error}</p>
+            <Button kind="secondary" size="sm" onClick={runAnalysis}>Try Again</Button>
+          </div>
+        </Tile>
+      )}
+
+      {report && (
+        <>
+          <Tile>
+            <div style={{ textAlign: 'center', padding: '1rem 0' }}>
+              <div style={{
+                width: '80px', height: '80px', borderRadius: '50%',
+                background: getGradeColor(report.overallGrade),
+                color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: '2rem', fontWeight: 700, margin: '0 auto 1rem',
+              }}>
+                {report.overallGrade}
+              </div>
+              <h3 className="font-semibold" style={{ fontSize: '1.25rem', marginBottom: '0.5rem' }}>
+                Overall SEO Grade
+              </h3>
+              <p className="text-secondary" style={{ maxWidth: '600px', margin: '0 auto' }}>
+                {report.overallSummary}
+              </p>
+            </div>
+          </Tile>
+
+          <div className="stats-grid">
+            {report.categories.map((cat, idx) => (
+              <Tile key={idx}>
+                <div style={{ padding: '0.25rem 0' }}>
+                  <div className="flex-between mb-2">
+                    <span className="font-medium text-sm">{cat.name}</span>
+                    <div className="flex-gap">
+                      {getStatusTag(cat.status)}
+                      <span style={{ color: getGradeColor(cat.grade), fontWeight: 700, fontSize: '1.25rem' }}>
+                        {cat.grade}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-secondary text-sm mb-2">{cat.finding}</p>
+                  {cat.recommendations.length > 0 && (
+                    <div style={{ borderTop: '1px solid var(--cds-border-subtle)', paddingTop: '0.5rem' }}>
+                      {cat.recommendations.map((rec, ri) => (
+                        <div key={ri} className="flex-gap text-sm" style={{ marginBottom: '0.25rem', alignItems: 'flex-start' }}>
+                          <ArrowUpRight className="w-3 h-3" style={{ color: '#0043ce', flexShrink: 0, marginTop: '3px' }} />
+                          <span>{rec}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </Tile>
+            ))}
+          </div>
+
+          {report.topPriorities && report.topPriorities.length > 0 && (
+            <Tile>
+              <h4 className="section-title flex-gap mb-3">
+                <Target className="w-5 h-5" />
+                Top Priorities
+              </h4>
+              <div className="space-y-4">
+                {report.topPriorities.map((p, idx) => (
+                  <div key={idx} style={{
+                    padding: '0.75rem',
+                    border: '1px solid var(--cds-border-subtle)',
+                    borderRadius: '4px',
+                    borderLeft: `4px solid ${p.impact === 'high' ? '#da1e28' : p.impact === 'medium' ? '#8e6a00' : '#0043ce'}`,
+                  }}>
+                    <div className="flex-between mb-1">
+                      <div className="flex-gap">
+                        <span style={{
+                          width: '24px', height: '24px', borderRadius: '50%',
+                          background: '#0043ce', color: 'white', display: 'flex',
+                          alignItems: 'center', justifyContent: 'center',
+                          fontSize: '0.75rem', fontWeight: 700, flexShrink: 0,
+                        }}>
+                          {p.priority}
+                        </span>
+                        <span className="font-medium">{p.action}</span>
+                      </div>
+                      <div className="flex-gap">
+                        {getImpactTag(p.impact)}
+                        {getEffortTag(p.effort)}
+                      </div>
+                    </div>
+                    <p className="text-secondary text-sm" style={{ marginLeft: '2rem' }}>{p.explanation}</p>
+                  </div>
+                ))}
+              </div>
+            </Tile>
+          )}
+
+          {report.quickWins && report.quickWins.length > 0 && (
+            <Tile>
+              <h4 className="section-title flex-gap mb-3">
+                <Star className="w-5 h-5" />
+                Quick Wins
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.5rem' }}>
+                {report.quickWins.map((win, idx) => (
+                  <div key={idx} className="flex-gap" style={{
+                    padding: '0.5rem 0.75rem',
+                    background: 'var(--cds-layer-02)',
+                    borderRadius: '4px',
+                    fontSize: '0.875rem',
+                    alignItems: 'flex-start',
+                  }}>
+                    <CheckCircle className="w-4 h-4" style={{ color: '#0e6027', flexShrink: 0, marginTop: '2px' }} />
+                    <span>{win}</span>
+                  </div>
+                ))}
+              </div>
+            </Tile>
+          )}
+
+          <div style={{ textAlign: 'right' }}>
+            <Button kind="ghost" size="sm" onClick={runAnalysis}>
+              <RefreshCw className="w-4 h-4" style={{ marginRight: '0.5rem' }} />
+              Re-run Analysis
+            </Button>
+          </div>
+        </>
+      )}
+
+      {!report && !analyzing && !error && (
+        <Tile>
+          <div className="empty-state">
+            <Bot />
+            <h3>AI SEO Analysis</h3>
+            <p>Click "Run AI Analysis" to have ChatGPT check all your SEO data and give you a detailed report with prioritized recommendations.</p>
+          </div>
+        </Tile>
+      )}
+    </div>
+  );
 }
 
 function AuditTab() {
@@ -2015,7 +2340,7 @@ export default function SeoToolsPage() {
   const [, params] = useRoute("/seo-tools/:tab");
   const [, navigate] = useLocation();
   const tabParam = params?.tab as TabId | undefined;
-  const [activeTab, setActiveTab] = useState<TabId>(tabParam && tabs.some(t => t.id === tabParam) ? tabParam : "audit");
+  const [activeTab, setActiveTab] = useState<TabId>(tabParam && tabs.some(t => t.id === tabParam) ? tabParam : "agent");
 
   useEffect(() => {
     if (tabParam && tabs.some(t => t.id === tabParam)) {
@@ -2089,6 +2414,7 @@ export default function SeoToolsPage() {
           })}
         </TabList>
         <TabPanels>
+          <TabPanel><AiAgentTab /></TabPanel>
           <TabPanel><AuditTab /></TabPanel>
           <TabPanel><ScoresTab /></TabPanel>
           <TabPanel><KeywordsTab /></TabPanel>

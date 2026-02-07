@@ -1764,6 +1764,148 @@ export async function registerRoutes(
     }
   });
 
+  // AI SEO Agent - comprehensive analysis across all SEO dimensions
+  app.post("/api/seo/ai-agent", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const products = await storage.getProducts(shop.id);
+      if (products.length === 0) return res.status(400).json({ error: "No products found. Sync products first." });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+        return res.status(400).json({ error: "OpenAI API is not configured" });
+      }
+
+      const scores = calculateProductSeoScores(products);
+      const keywords = analyzeKeywordDensity(products);
+      const duplicateContent = detectDuplicateContent(products);
+      const images = auditImages(products);
+      const staleContent = detectStaleContent(products);
+      const links = auditLinks(products);
+      const interlinking = analyzeInterlinking(products);
+
+      const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+      let totalScore = 0;
+      for (const s of scores) { gradeDistribution[s.grade]++; totalScore += s.overallScore; }
+      const avgScore = scores.length > 0 ? Math.round(totalScore / scores.length) : 0;
+
+      const avgKeywordScore = keywords.length > 0 ? Math.round(keywords.reduce((s, a) => s + a.keywordScore, 0) / keywords.length) : 0;
+      const stuffingCount = keywords.filter(a => a.keywordStuffing.length > 0).length;
+      const missingTitleKw = keywords.filter(a => a.missingFromTitle.length > 0).length;
+
+      const imgSummary = {
+        total: images.filter(r => r.hasImage).length,
+        missing: images.filter(r => !r.hasImage).length,
+        missingAlt: images.filter(r => r.hasImage && r.altTextLength === 0).length,
+        avgScore: images.length > 0 ? Math.round(images.reduce((s, r) => s + r.score, 0) / images.length) : 0,
+      };
+
+      const linkSummary = {
+        productsWithLinks: links.length,
+        totalExternal: links.reduce((s, r) => s + r.externalLinks.length, 0),
+        supplierLinks: links.reduce((s, r) => s + r.externalLinks.filter((l: any) => l.isSupplierUrl).length, 0),
+        missingNofollow: links.reduce((s, r) => s + r.externalLinks.filter((l: any) => !l.hasNofollow && !l.hasSponsored).length, 0),
+      };
+
+      const worstProducts = scores.slice().sort((a, b) => a.overallScore - b.overallScore).slice(0, 5).map(s => ({
+        title: s.title,
+        score: s.overallScore,
+        grade: s.grade,
+        issues: s.issues.slice(0, 3).map((i: any) => i.message || i),
+      }));
+
+      const dataForAI = {
+        storeName: shop.shopDomain,
+        totalProducts: products.length,
+        seoScores: { avgScore, gradeDistribution, worstProducts },
+        keywords: { avgScore: avgKeywordScore, stuffingCount, missingTitleKeywords: missingTitleKw, noDescription: keywords.filter(a => a.wordCount === 0).length },
+        content: { duplicateGroups: (duplicateContent as any).duplicateGroups?.length || (duplicateContent as any).groups?.length || 0, thinContent: (duplicateContent as any).thinContent?.length || (duplicateContent as any).thin?.length || 0 },
+        images: imgSummary,
+        freshness: { staleProducts: staleContent.staleProducts?.length || 0, freshCount: staleContent.freshCount || 0 },
+        links: linkSummary,
+        interlinking: { totalSuggestions: interlinking.suggestions?.length || 0, clusters: interlinking.summary?.clusters?.length || 0, avgConnections: interlinking.summary?.averageConnections || 0 },
+      };
+
+      const systemPrompt = `You are an expert e-commerce SEO consultant analyzing a Shopify store. You will receive comprehensive SEO data across multiple dimensions. Provide a detailed, actionable analysis.
+
+Format your response EXACTLY as valid JSON with this structure:
+{
+  "overallGrade": "A" | "B" | "C" | "D" | "F",
+  "overallSummary": "2-3 sentence executive summary",
+  "categories": [
+    {
+      "name": "Category name",
+      "grade": "A" | "B" | "C" | "D" | "F",
+      "status": "good" | "warning" | "critical",
+      "finding": "What you found (1-2 sentences)",
+      "recommendations": ["Specific action 1", "Specific action 2"]
+    }
+  ],
+  "topPriorities": [
+    {
+      "priority": 1,
+      "action": "Specific action to take",
+      "impact": "high" | "medium" | "low",
+      "effort": "easy" | "medium" | "hard",
+      "explanation": "Why this matters"
+    }
+  ],
+  "quickWins": ["Easy fix 1", "Easy fix 2", "Easy fix 3"]
+}
+
+Categories to analyze: SEO Scores, Keywords, Content Quality, Images, Content Freshness, Links, Internal Linking.
+Be specific with numbers and product names when available. Focus on actionable improvements, not generic advice.`;
+
+      const userPrompt = `Analyze this Shopify store's SEO data and provide improvement recommendations:\n\n${JSON.stringify(dataForAI, null, 2)}`;
+
+      const openai = (await import("openai")).default;
+      const client = new openai({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await client.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        max_tokens: 3000,
+        temperature: 0.3,
+        stream: true,
+      });
+
+      let fullResponse = "";
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content || "";
+        if (content) {
+          fullResponse += content;
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (error) {
+      console.error("Error running AI SEO agent:", error);
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ error: "AI analysis failed" })}\n\n`);
+        res.end();
+      } else {
+        res.status(500).json({ error: "Failed to run AI SEO analysis" });
+      }
+    }
+  });
+
   // ==================== END SEO TOOLS ====================
 
   app.post("/api/backups/:id/restore", async (req, res) => {
