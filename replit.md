@@ -104,7 +104,16 @@ Database tables:
 - `SHOPIFY_API_SECRET`: Shopify app secret key (optional - app runs without it)
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks (auto-set in Replit)
 
+### Background Job System
+- **Job helpers**: `server/jobs.ts` contains createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, stopJob etc.
+- **SSE streaming**: GET `/api/jobs/:id/stream` provides real-time updates via Server-Sent Events
+- **Job API**: GET `/api/jobs/active?type=<type>` finds active jobs, GET `/api/jobs/:id` gets job details, POST `/api/jobs/:id/stop` stops a job
+- **Frontend**: BulkFixButton and CleanupTab use EventSource to stream job updates instead of polling
+- **Job types**: "bulk_fix" (AI SEO bulk fix), "cleanup" (full SEO cleanup)
+- **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
+
 ## Recent Changes
+- 2026-02-07: Persistent background job system - Replaced in-memory progress tracking with database-persisted jobs table. Added SSE (Server-Sent Events) for real-time progress streaming. Jobs survive tab/window close - auto-reconnects on page reload. Removed old polling endpoints.
 - 2026-02-07: Full SEO Cleanup feature - New "Full Cleanup" tab in SEO Tools that analyzes all products for 11 issue types and generates AI fixes. Successfully ran on 152 products: 63 titles shortened, 146 handles fixed, 152 product types set, 152 meta descriptions added, 87 image filenames fixed, 149 internal links added. Engine in server/seo-cleanup.ts, endpoints in routes.ts.
 - 2026-02-07: Quick Test mode - Toggle button in SEO Tools limits all tab analyses to 2 products for rapid verification. Uses React Context for global state, query key changes trigger react-query refetches.
 - 2026-02-07: SEO tools audit & fix - Fixed Freshness tab to analyze content quality (word count, HTML structure, key sections) instead of just sync age. Fixed Image Audit to resolve variant images via parent product lookup. Improved Link Audit with total/without-links/empty-description counts. Updated all frontend labels and empty states.
