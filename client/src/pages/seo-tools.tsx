@@ -735,8 +735,8 @@ function AuditTab() {
                key.startsWith("/api/seo/") ||
                key.startsWith("/api/products");
       };
-      queryClient.invalidateQueries({ predicate: matchPredicate });
-      queryClient.refetchQueries({ predicate: matchPredicate });
+      queryClient.removeQueries({ predicate: matchPredicate });
+      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
       toast({
         title: "Audit Complete",
         description: "SEO audit has been completed successfully.",
@@ -762,8 +762,8 @@ function AuditTab() {
                key.startsWith("/api/seo/") ||
                key.startsWith("/api/products");
       };
-      queryClient.invalidateQueries({ predicate: matchPredicate });
-      queryClient.refetchQueries({ predicate: matchPredicate });
+      queryClient.removeQueries({ predicate: matchPredicate });
+      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
       toast({
         title: "Issue Resolved",
         description: "The issue has been marked as resolved.",
@@ -1163,8 +1163,8 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
              key.startsWith("/api/seo/") ||
              key.startsWith("/api/products");
     };
-    queryClient.invalidateQueries({ predicate: matchPredicate });
-    queryClient.refetchQueries({ predicate: matchPredicate });
+    queryClient.removeQueries({ predicate: matchPredicate });
+    queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
   }, []);
 
   const pollProgress = useCallback(async () => {
@@ -1441,8 +1441,8 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
                key.startsWith("/api/seo/") ||
                key.startsWith("/api/products");
       };
-      queryClient.invalidateQueries({ predicate: matchPredicate });
-      queryClient.refetchQueries({ predicate: matchPredicate });
+      queryClient.removeQueries({ predicate: matchPredicate });
+      queryClient.invalidateQueries({ predicate: matchPredicate, refetchType: "all" });
       onApplied?.();
     } catch (error: any) {
       toast({ title: "Apply Error", description: error.message, variant: "destructive" });
