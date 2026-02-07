@@ -20,7 +20,7 @@ import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, gener
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 import { analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
-import { createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, getJob, getJobRaw, getJobStatus, stopJob, updateJobStatus } from "./jobs";
+import { createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, getJob, getJobRaw, getJobStatus, stopJob, updateJobStatus, markStaleJobsAsError } from "./jobs";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -927,6 +927,7 @@ export async function registerRoutes(
     try {
       const jobType = req.query.type as string;
       if (!jobType) return res.status(400).json({ error: "type parameter required" });
+      await markStaleJobsAsError(jobType);
       const job = await getActiveJob(jobType);
       res.json(job);
     } catch (error) {
@@ -1021,6 +1022,7 @@ export async function registerRoutes(
 
   // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
+    await markStaleJobsAsError("bulk_fix");
     const existing = await getActiveJob("bulk_fix");
     if (existing) {
       return res.status(409).json({ error: "Bulk fix is already running", jobId: existing.id });
@@ -1232,6 +1234,7 @@ export async function registerRoutes(
   // ========== Full SEO Cleanup Endpoints ==========
 
   app.post("/api/seo/cleanup/start", async (req, res) => {
+    await markStaleJobsAsError("cleanup");
     const existing = await getActiveJob("cleanup");
     if (existing) {
       return res.status(409).json({ error: "Cleanup is already running", jobId: existing.id });

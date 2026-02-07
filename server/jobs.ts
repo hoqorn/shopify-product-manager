@@ -119,3 +119,30 @@ export async function stopJob(jobId: string): Promise<boolean> {
     .where(eq(backgroundJobs.id, jobId));
   return true;
 }
+
+const STALE_JOB_TIMEOUT_MS = 5 * 60 * 1000;
+
+export async function markStaleJobsAsError(jobType: string): Promise<void> {
+  const jobs = await db.select()
+    .from(backgroundJobs)
+    .where(
+      and(
+        eq(backgroundJobs.jobType, jobType),
+        inArray(backgroundJobs.status, activeJobStatuses)
+      )
+    );
+
+  const now = Date.now();
+  for (const job of jobs) {
+    const updatedAt = job.updatedAt ? new Date(job.updatedAt).getTime() : 0;
+    if (now - updatedAt > STALE_JOB_TIMEOUT_MS) {
+      await db.update(backgroundJobs)
+        .set({
+          status: "error",
+          error: "Job timed out - server may have restarted",
+          updatedAt: new Date(),
+        })
+        .where(eq(backgroundJobs.id, job.id));
+    }
+  }
+}
