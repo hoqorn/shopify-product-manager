@@ -728,15 +728,15 @@ function AuditTab() {
   const runAuditMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/seo/audit"),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        predicate: (query) => {
-          const key = query.queryKey[0];
-          if (typeof key !== "string") return false;
-          return key.startsWith("/api/seo-tools/") ||
-                 key.startsWith("/api/seo/") ||
-                 key.startsWith("/api/products");
-        },
-      });
+      const matchPredicate = (query: any) => {
+        const key = query.queryKey[0];
+        if (typeof key !== "string") return false;
+        return key.startsWith("/api/seo-tools/") ||
+               key.startsWith("/api/seo/") ||
+               key.startsWith("/api/products");
+      };
+      queryClient.invalidateQueries({ predicate: matchPredicate });
+      queryClient.refetchQueries({ predicate: matchPredicate });
       toast({
         title: "Audit Complete",
         description: "SEO audit has been completed successfully.",
@@ -755,15 +755,15 @@ function AuditTab() {
     mutationFn: (issueId: string) =>
       apiRequest("POST", `/api/seo/issues/${issueId}/resolve`),
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        predicate: (query) => {
-          const key = query.queryKey[0];
-          if (typeof key !== "string") return false;
-          return key.startsWith("/api/seo-tools/") ||
-                 key.startsWith("/api/seo/") ||
-                 key.startsWith("/api/products");
-        },
-      });
+      const matchPredicate = (query: any) => {
+        const key = query.queryKey[0];
+        if (typeof key !== "string") return false;
+        return key.startsWith("/api/seo-tools/") ||
+               key.startsWith("/api/seo/") ||
+               key.startsWith("/api/products");
+      };
+      queryClient.invalidateQueries({ predicate: matchPredicate });
+      queryClient.refetchQueries({ predicate: matchPredicate });
       toast({
         title: "Issue Resolved",
         description: "The issue has been marked as resolved.",
@@ -1156,15 +1156,15 @@ function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
   }, []);
 
   const invalidateAll = useCallback(() => {
-    queryClient.invalidateQueries({
-      predicate: (query) => {
-        const key = query.queryKey[0];
-        if (typeof key !== "string") return false;
-        return key.startsWith("/api/seo-tools/") ||
-               key.startsWith("/api/seo/") ||
-               key.startsWith("/api/products");
-      },
-    });
+    const matchPredicate = (query: any) => {
+      const key = query.queryKey[0];
+      if (typeof key !== "string") return false;
+      return key.startsWith("/api/seo-tools/") ||
+             key.startsWith("/api/seo/") ||
+             key.startsWith("/api/products");
+    };
+    queryClient.invalidateQueries({ predicate: matchPredicate });
+    queryClient.refetchQueries({ predicate: matchPredicate });
   }, []);
 
   const pollProgress = useCallback(async () => {
@@ -1434,15 +1434,15 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
       if (!res.ok) throw new Error(data.error || "Failed to apply fix");
       toast({ title: "Fix Applied", description: "Changes saved to Shopify successfully." });
       setFixes(null);
-      queryClient.invalidateQueries({
-        predicate: (query) => {
-          const key = query.queryKey[0];
-          if (typeof key !== "string") return false;
-          return key.startsWith("/api/seo-tools/") ||
-                 key.startsWith("/api/seo/") ||
-                 key.startsWith("/api/products");
-        },
-      });
+      const matchPredicate = (query: any) => {
+        const key = query.queryKey[0];
+        if (typeof key !== "string") return false;
+        return key.startsWith("/api/seo-tools/") ||
+               key.startsWith("/api/seo/") ||
+               key.startsWith("/api/products");
+      };
+      queryClient.invalidateQueries({ predicate: matchPredicate });
+      queryClient.refetchQueries({ predicate: matchPredicate });
       onApplied?.();
     } catch (error: any) {
       toast({ title: "Apply Error", description: error.message, variant: "destructive" });
