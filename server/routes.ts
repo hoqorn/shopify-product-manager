@@ -1607,7 +1607,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const scores = calculateProductSeoScores(products);
       const gradeDistribution = { A: 0, B: 0, C: 0, D: 0, F: 0 };
       let totalScore = 0;
@@ -1633,7 +1635,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const analysis = analyzeKeywordDensity(products);
       const avgScore = analysis.length > 0 ? Math.round(analysis.reduce((s, a) => s + a.keywordScore, 0) / analysis.length) : 0;
       res.json({
@@ -1657,7 +1661,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const result = detectDuplicateContent(products);
       res.json(result);
     } catch (error) {
@@ -1670,7 +1676,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const result = generateStructuredData(products, shop.shopDomain);
       res.json(result);
     } catch (error) {
@@ -1683,7 +1691,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const result = auditImages(products);
       const totalScore = result.reduce((sum, r) => sum + r.score, 0);
       res.json({
@@ -1705,7 +1715,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const result = detectStaleContent(products);
       res.json(result);
     } catch (error) {
@@ -1718,7 +1730,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const { results: linkResults, productsWithoutLinks, productsWithEmptyDescriptions, totalProducts } = auditLinks(products);
       const productsWithLinks = linkResults.filter(r => r.externalLinks.length > 0);
       res.json({
@@ -1743,7 +1757,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const scores = calculateProductSeoScores(products);
       const csv = generateCsvExport(scores, products);
       res.setHeader("Content-Type", "text/csv");
@@ -1759,7 +1775,9 @@ export async function registerRoutes(
     try {
       const shop = await storage.getActiveShop();
       if (!shop) return res.status(400).json({ error: "No shop connected" });
-      const products = await storage.getProducts(shop.id);
+      const allProducts = await storage.getProducts(shop.id);
+      const limit = req.query.limit ? Math.min(Math.max(1, parseInt(req.query.limit as string)), allProducts.length) : null;
+      const products = limit ? allProducts.slice(0, limit) : allProducts;
       const result = analyzeInterlinking(products);
       res.json(result);
     } catch (error) {

@@ -25,11 +25,20 @@ import {
   Loader2, Square, Filter, Info, AlertCircle, CheckSquare, Bot,
   Zap, Target, Star, ArrowUpRight,
 } from "lucide-react";
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect, createContext, useContext } from "react";
 import { useLocation, useRoute } from "wouter";
 import type { Shop, SeoIssue, SeoAudit } from "@shared/schema";
 
 type TabId = "agent" | "audit" | "scores" | "keywords" | "content" | "structured" | "images" | "stale" | "links" | "interlink" | "export";
+
+const QuickTestContext = createContext<{ quickTest: boolean; setQuickTest: (v: boolean) => void }>({ quickTest: false, setQuickTest: () => {} });
+const QUICK_TEST_LIMIT = 2;
+
+function useQuickTestQuery(baseKey: string) {
+  const { quickTest } = useContext(QuickTestContext);
+  const queryKey = quickTest ? `${baseKey}?limit=${QUICK_TEST_LIMIT}` : baseKey;
+  return { queryKey, quickTest };
+}
 
 const tabs: Array<{ id: TabId; label: string; icon: typeof BarChart3; description: string }> = [
   { id: "agent", label: "AI Agent", icon: Bot, description: "AI-powered SEO analysis" },
@@ -87,8 +96,10 @@ function AiAgentTab() {
   const [report, setReport] = useState<AgentReport | null>(null);
   const [rawResponse, setRawResponse] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const { quickTest } = useContext(QuickTestContext);
 
   const runAnalysis = async (limit?: number) => {
+    const effectiveLimit = limit ?? (quickTest ? QUICK_TEST_LIMIT : undefined);
     setAnalyzing(true);
     setReport(null);
     setRawResponse("");
@@ -98,7 +109,7 @@ function AiAgentTab() {
       const response = await fetch("/api/seo/ai-agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(limit ? { limit } : {}),
+        body: JSON.stringify(effectiveLimit ? { limit: effectiveLimit } : {}),
       });
 
       if (!response.ok) {
@@ -1197,6 +1208,7 @@ function ScoresTab() {
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState<string>("all");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const { queryKey: scoresKey } = useQuickTestQuery("/api/seo-tools/scores");
 
   const { data, isLoading, isError } = useQuery<{
     scores: Array<{
@@ -1206,7 +1218,7 @@ function ScoresTab() {
       issues: string[]; strengths: string[];
     }>;
     summary: { totalProducts: number; averageScore: number; gradeDistribution: Record<string, number> };
-  }>({ queryKey: ["/api/seo-tools/scores"] });
+  }>({ queryKey: [scoresKey] });
 
   const filtered = useMemo(() => {
     if (!data?.scores) return [];
@@ -1386,6 +1398,7 @@ function KeywordsTab() {
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState<string>("worst");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const { queryKey: keywordsKey } = useQuickTestQuery("/api/seo-tools/keywords");
 
   const { data, isLoading, isError } = useQuery<{
     products: Array<{
@@ -1395,7 +1408,7 @@ function KeywordsTab() {
       suggestedTitle: string | null; keywordScore: number;
     }>;
     summary: { totalProducts: number; avgKeywordScore: number; withStuffing: number; missingTitleKeywords: number; noDescription: number; avgWordCount: number };
-  }>({ queryKey: ["/api/seo-tools/keywords"] });
+  }>({ queryKey: [keywordsKey] });
 
   const filtered = useMemo(() => {
     if (!data?.products) return [];
@@ -1554,11 +1567,12 @@ function KeywordsTab() {
 }
 
 function ContentCheckTab() {
+  const { queryKey: contentKey } = useQuickTestQuery("/api/seo-tools/duplicate-content");
   const { data, isLoading, isError } = useQuery<{
     groups: Array<{ similarity: number; products: Array<{ productId: string; title: string; descriptionPreview: string }> }>;
     thinContent: Array<{ productId: string; title: string; wordCount: number; reason: string }>;
     supplierUrls: Array<{ productId: string; title: string; urls: string[] }>;
-  }>({ queryKey: ["/api/seo-tools/duplicate-content"] });
+  }>({ queryKey: [contentKey] });
 
   const allProductIds = useMemo(() => {
     const ids = new Set<string>();
@@ -1682,10 +1696,11 @@ function StructuredDataTab() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const { queryKey: schemaKey } = useQuickTestQuery("/api/seo-tools/structured-data");
 
   const { data, isLoading, isError } = useQuery<Array<{
     productId: string; title: string; jsonLd: object; missingFields: string[]; score: number;
-  }>>({ queryKey: ["/api/seo-tools/structured-data"] });
+  }>>({ queryKey: [schemaKey] });
 
   const filtered = useMemo(() => {
     if (!data) return [];
@@ -1763,6 +1778,7 @@ function ImagesTab() {
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [issueFilter, setIssueFilter] = useState<string>("all");
+  const { queryKey: imagesKey } = useQuickTestQuery("/api/seo-tools/image-audit");
 
   const { data, isLoading, isError } = useQuery<{
     results: Array<{
@@ -1772,7 +1788,7 @@ function ImagesTab() {
       suggestedAltText: string | null; suggestedFilename: string | null;
     }>;
     summary: { totalImages: number; missingImages: number; missingAltText: number; averageScore: number };
-  }>({ queryKey: ["/api/seo-tools/image-audit"] });
+  }>({ queryKey: [imagesKey] });
 
   const filtered = useMemo(() => {
     if (!data?.results) return [];
@@ -1903,13 +1919,14 @@ function ImagesTab() {
 }
 
 function StaleContentTab() {
+  const { queryKey: staleKey } = useQuickTestQuery("/api/seo-tools/stale-content");
   const { data, isLoading, isError } = useQuery<{
     staleProducts: Array<{
       productId: string; title: string; lastSyncedAt: string | null;
       daysSinceUpdate: number; severity: string;
     }>;
     freshCount: number; staleCount: number; averageAge: number;
-  }>({ queryKey: ["/api/seo-tools/stale-content"] });
+  }>({ queryKey: [staleKey] });
 
   const severityCounts = useMemo(() => {
     if (!data?.staleProducts) return { critical: 0, warning: 0, info: 0 };
@@ -2007,6 +2024,7 @@ function StaleContentTab() {
 
 function LinksTab() {
   const { toast } = useToast();
+  const { queryKey: linksKey } = useQuickTestQuery("/api/seo-tools/link-audit");
   const { data, isLoading, isError } = useQuery<{
     results: Array<{
       productId: string; title: string;
@@ -2014,7 +2032,7 @@ function LinksTab() {
       issues: string[];
     }>;
     summary: { totalProducts: number; productsWithLinks: number; productsWithoutLinks: number; productsWithEmptyDescriptions: number; totalExternalLinks: number; supplierLinks: number; missingNofollow: number };
-  }>({ queryKey: ["/api/seo-tools/link-audit"] });
+  }>({ queryKey: [linksKey] });
 
   const copySnippet = () => {
     navigator.clipboard.writeText('rel="nofollow noopener"');
@@ -2098,6 +2116,7 @@ function InterlinkingTab() {
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [minStrength, setMinStrength] = useState<string>("all");
+  const { queryKey: interlinkKey } = useQuickTestQuery("/api/seo-tools/interlinking");
 
   const { data, isLoading, isError } = useQuery<{
     suggestions: Array<{
@@ -2123,7 +2142,7 @@ function InterlinkingTab() {
       averageConnections: number;
       clusters: Array<{ name: string; count: number; productIds: string[] }>;
     };
-  }>({ queryKey: ["/api/seo-tools/interlinking"] });
+  }>({ queryKey: [interlinkKey] });
 
   const filtered = useMemo(() => {
     if (!data?.suggestions) return [];
@@ -2296,11 +2315,13 @@ function InterlinkingTab() {
 function ExportTab() {
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
+  const { quickTest } = useContext(QuickTestContext);
 
   const handleExport = async () => {
     setDownloading(true);
     try {
-      const response = await fetch("/api/seo-tools/export");
+      const exportUrl = quickTest ? `/api/seo-tools/export?limit=${QUICK_TEST_LIMIT}` : "/api/seo-tools/export";
+      const response = await fetch(exportUrl);
       if (!response.ok) throw new Error("Export failed");
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
@@ -2356,6 +2377,7 @@ export default function SeoToolsPage() {
   const [, navigate] = useLocation();
   const tabParam = params?.tab as TabId | undefined;
   const [activeTab, setActiveTab] = useState<TabId>(tabParam && tabs.some(t => t.id === tabParam) ? tabParam : "agent");
+  const [quickTest, setQuickTest] = useState(false);
 
   useEffect(() => {
     if (tabParam && tabs.some(t => t.id === tabParam)) {
@@ -2403,45 +2425,59 @@ export default function SeoToolsPage() {
           <h1 data-testid="text-seo-tools-heading">SEO Tools</h1>
           <p>Advanced SEO analysis for ecommerce, dropshipping, and affiliate stores</p>
         </div>
+        <Button
+          kind={quickTest ? "primary" : "secondary"}
+          size="sm"
+          onClick={() => setQuickTest(!quickTest)}
+          renderIcon={() => <Bot className="w-4 h-4" />}
+        >
+          {quickTest ? "Quick Test ON (2 Products)" : "Quick Test (2 Products)"}
+        </Button>
       </div>
 
-      <Tabs
-        selectedIndex={tabIndex >= 0 ? tabIndex : 0}
-        onChange={({ selectedIndex }: { selectedIndex: number }) => {
-          const tab = tabs[selectedIndex];
-          if (tab) {
-            navigate(`/seo-tools/${tab.id}`);
-            setActiveTab(tab.id);
-          }
-        }}
-      >
-        <TabList aria-label="SEO Tools tabs" contained>
-          {tabs.map(tab => {
-            const Icon = tab.icon;
-            return (
-              <Tab key={tab.id} data-testid={`tab-${tab.id}`}>
-                <span className="flex-gap">
-                  <Icon className="w-4 h-4" />
-                  {tab.label}
-                </span>
-              </Tab>
-            );
-          })}
-        </TabList>
-        <TabPanels>
-          <TabPanel><AiAgentTab /></TabPanel>
-          <TabPanel><AuditTab /></TabPanel>
-          <TabPanel><ScoresTab /></TabPanel>
-          <TabPanel><KeywordsTab /></TabPanel>
-          <TabPanel><ContentCheckTab /></TabPanel>
-          <TabPanel><StructuredDataTab /></TabPanel>
-          <TabPanel><ImagesTab /></TabPanel>
-          <TabPanel><StaleContentTab /></TabPanel>
-          <TabPanel><LinksTab /></TabPanel>
-          <TabPanel><InterlinkingTab /></TabPanel>
-          <TabPanel><ExportTab /></TabPanel>
-        </TabPanels>
-      </Tabs>
+      {quickTest && (
+        <Tag type="blue" size="md">Testing with 2 products only — toggle off to see all products</Tag>
+      )}
+
+      <QuickTestContext.Provider value={{ quickTest, setQuickTest }}>
+        <Tabs
+          selectedIndex={tabIndex >= 0 ? tabIndex : 0}
+          onChange={({ selectedIndex }: { selectedIndex: number }) => {
+            const tab = tabs[selectedIndex];
+            if (tab) {
+              navigate(`/seo-tools/${tab.id}`);
+              setActiveTab(tab.id);
+            }
+          }}
+        >
+          <TabList aria-label="SEO Tools tabs" contained>
+            {tabs.map(tab => {
+              const Icon = tab.icon;
+              return (
+                <Tab key={tab.id} data-testid={`tab-${tab.id}`}>
+                  <span className="flex-gap">
+                    <Icon className="w-4 h-4" />
+                    {tab.label}
+                  </span>
+                </Tab>
+              );
+            })}
+          </TabList>
+          <TabPanels>
+            <TabPanel><AiAgentTab /></TabPanel>
+            <TabPanel><AuditTab /></TabPanel>
+            <TabPanel><ScoresTab /></TabPanel>
+            <TabPanel><KeywordsTab /></TabPanel>
+            <TabPanel><ContentCheckTab /></TabPanel>
+            <TabPanel><StructuredDataTab /></TabPanel>
+            <TabPanel><ImagesTab /></TabPanel>
+            <TabPanel><StaleContentTab /></TabPanel>
+            <TabPanel><LinksTab /></TabPanel>
+            <TabPanel><InterlinkingTab /></TabPanel>
+            <TabPanel><ExportTab /></TabPanel>
+          </TabPanels>
+        </Tabs>
+      </QuickTestContext.Provider>
     </div>
   );
 }
