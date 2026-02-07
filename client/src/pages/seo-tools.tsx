@@ -731,6 +731,221 @@ function AuditTab() {
   );
 }
 
+function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
+  productIds: string[];
+  label?: string;
+  description?: string;
+}) {
+  const { toast } = useToast();
+  const [bulkFixing, setBulkFixing] = useState(false);
+  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0, status: "", batch: 0, totalBatches: 0 });
+  const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
+  const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
+  const [showProgress, setShowProgress] = useState(false);
+  const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const lastLogIndexRef = useRef(0);
+  const logContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [progressLog]);
+
+  useEffect(() => {
+    return () => {
+      if (pollingRef.current) {
+        clearInterval(pollingRef.current);
+      }
+    };
+  }, []);
+
+  const addLogEntry = useCallback((message: string, type: LogEntry["type"]) => {
+    setProgressLog((prev) => [...prev, { message, type, timestamp: new Date() }]);
+  }, []);
+
+  const invalidateAll = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/scores"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/keywords"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/image-audit"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/duplicate-content"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/stale-content"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/link-audit"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo-tools/interlinking"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/seo/issues"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+  }, []);
+
+  const pollProgress = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/seo/bulk-fix/progress?lastLogIndex=${lastLogIndexRef.current}`);
+      if (!response.ok) {
+        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+        setBulkFixing(false);
+        addLogEntry("Lost connection to bulk fix process", "error");
+        toast({ title: "Connection Lost", description: "Could not reach the bulk fix process.", variant: "destructive" });
+        return;
+      }
+      const data = await response.json();
+
+      setBulkFixProgress({
+        current: data.current,
+        total: data.total,
+        status: data.status === "running" ? "Processing..." : data.status,
+        batch: data.batch,
+        totalBatches: data.totalBatches,
+      });
+
+      if (data.logs && data.logs.length > 0) {
+        for (const log of data.logs) {
+          addLogEntry(log.message, log.type);
+        }
+        lastLogIndexRef.current = data.lastLogIndex;
+      }
+
+      if (data.appliedFixes && data.appliedFixes.length > 0) {
+        setAppliedFixes(data.appliedFixes);
+      }
+
+      if (data.status === "complete") {
+        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+        setBulkFixing(false);
+        invalidateAll();
+        toast({ title: "Bulk Fix Complete", description: data.appliedFixes?.length > 0 ? `Successfully applied AI fixes to ${data.appliedFixes.length} products!` : "No products were fixed." });
+      } else if (data.status === "stopped") {
+        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+        setBulkFixing(false);
+        invalidateAll();
+        toast({ title: "Bulk Fix Stopped", description: `Stopped after fixing ${data.appliedFixes?.length || 0} products.` });
+      } else if (data.status === "error") {
+        if (pollingRef.current) { clearInterval(pollingRef.current); pollingRef.current = null; }
+        setBulkFixing(false);
+        toast({ title: "Bulk Fix Error", description: data.error || "An error occurred.", variant: "destructive" });
+      }
+    } catch (error) {
+      console.error("Error polling progress:", error);
+    }
+  }, [toast, addLogEntry, invalidateAll]);
+
+  const runBulkFix = useCallback(async () => {
+    setBulkFixing(true);
+    setBulkFixProgress({ current: 0, total: 0, status: "Starting...", batch: 0, totalBatches: 0 });
+    setAppliedFixes([]);
+    setProgressLog([]);
+    setShowProgress(true);
+    lastLogIndexRef.current = 0;
+    addLogEntry("Starting AI Bulk Fix...", "info");
+
+    try {
+      const response = await fetch("/api/seo/bulk-fix", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productIds }),
+      });
+
+      let data: any = {};
+      try { data = await response.json(); } catch { data = {}; }
+
+      if (!response.ok) {
+        if (response.status === 409) {
+          addLogEntry("Bulk fix is already running. Connecting to progress...", "info");
+        } else {
+          throw new Error(data.error || "Failed to start bulk fix");
+        }
+      } else {
+        addLogEntry("Connected! Waiting for first product...", "info");
+      }
+
+      if (pollingRef.current) { clearInterval(pollingRef.current); }
+      pollingRef.current = setInterval(pollProgress, 500);
+      pollProgress();
+    } catch (error) {
+      addLogEntry("Failed to start AI bulk fix", "error");
+      toast({ title: "Bulk Fix Failed", description: error instanceof Error ? error.message : "Failed to start. Please try again.", variant: "destructive" });
+      setBulkFixing(false);
+      setShowProgress(false);
+    }
+  }, [toast, addLogEntry, pollProgress, productIds]);
+
+  const stopBulkFix = useCallback(async () => {
+    try {
+      await fetch("/api/seo/bulk-fix/stop", { method: "POST" });
+      addLogEntry("Stopping bulk fix...", "info");
+    } catch (error) {
+      console.error("Error stopping bulk fix:", error);
+    }
+  }, [addLogEntry]);
+
+  return (
+    <div>
+      <div className="flex-gap">
+        <Button
+          kind="secondary"
+          size="sm"
+          onClick={runBulkFix}
+          disabled={bulkFixing || productIds.length === 0}
+          renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+        >
+          {bulkFixing ? `Fixing ${bulkFixProgress.current}/${bulkFixProgress.total}...` : label}
+        </Button>
+        {bulkFixing && (
+          <Button
+            kind="danger"
+            size="sm"
+            onClick={stopBulkFix}
+            renderIcon={() => <Square className="w-4 h-4" />}
+          >
+            Stop
+          </Button>
+        )}
+      </div>
+      {showProgress && (
+        <div style={{ marginTop: '0.5rem', border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem', background: 'var(--cds-layer-02)' }}>
+          <div style={{ marginBottom: '0.5rem' }}>
+            <div className="text-sm font-medium flex-gap">
+              <Wand2 className="w-4 h-4" />
+              {bulkFixing
+                ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
+                : `${appliedFixes.length} products fixed`}
+            </div>
+          </div>
+          <ProgressBar
+            value={bulkFixProgress.total > 0 ? (bulkFixProgress.current / bulkFixProgress.total) * 100 : 0}
+            label={`${bulkFixProgress.current} / ${bulkFixProgress.total} products`}
+            helperText={bulkFixProgress.totalBatches > 0 ? `Batch ${bulkFixProgress.batch} of ${bulkFixProgress.totalBatches}` : undefined}
+          />
+          <div
+            ref={logContainerRef}
+            className="progress-log"
+            style={{ marginTop: '0.5rem', maxHeight: '150px', overflowY: 'auto' }}
+          >
+            {progressLog.length === 0 ? (
+              <p className="text-secondary text-center text-xs" style={{ padding: '1rem 0' }}>
+                {bulkFixing ? "Starting..." : "No log entries"}
+              </p>
+            ) : (
+              progressLog.map((entry, index) => (
+                <div key={index} className={`progress-log-entry ${entry.type}`}>
+                  <span style={{ opacity: 0.5, marginRight: '0.5rem' }}>{entry.timestamp.toLocaleTimeString()}</span>
+                  {entry.message}
+                </div>
+              ))
+            )}
+          </div>
+          {appliedFixes.length > 0 && !bulkFixing && (
+            <div style={{ marginTop: '0.5rem' }}>
+              <div className="text-xs font-medium flex-gap" style={{ marginBottom: '0.25rem' }}>
+                <CheckCircle className="w-3 h-3" style={{ color: '#0e6027' }} />
+                Fixed {appliedFixes.length} products
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onApplied }: {
   productId: string;
   fields: string[];
@@ -993,6 +1208,10 @@ function ScoresTab() {
         ))}
       </div>
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.scores?.filter(s => s.grade !== "A").map(s => s.productId) || []} label="AI Bulk Fix" />
+      </div>
+
       {topIssues.length > 0 && (
         <Tile data-testid="text-top-issues">
           <h4 className="section-title flex-gap mb-2">
@@ -1167,6 +1386,10 @@ function KeywordsTab() {
         </Tile>
       </div>
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.products?.filter(p => p.keywordScore < 70).map(p => p.productId) || []} label="AI Bulk Fix" />
+      </div>
+
       <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
         <div style={{ flex: 1, minWidth: '200px' }}>
           <CarbonSearch
@@ -1272,6 +1495,14 @@ function ContentCheckTab() {
     supplierUrls: Array<{ productId: string; title: string; urls: string[] }>;
   }>({ queryKey: ["/api/seo-tools/duplicate-content"] });
 
+  const allProductIds = useMemo(() => {
+    const ids = new Set<string>();
+    data?.groups?.forEach(g => g.products.forEach(p => ids.add(p.productId)));
+    data?.thinContent?.forEach(p => ids.add(p.productId));
+    data?.supplierUrls?.forEach(p => ids.add(p.productId));
+    return Array.from(ids);
+  }, [data]);
+
   if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load content analysis." />;
 
@@ -1290,6 +1521,10 @@ function ContentCheckTab() {
           <div className="flex-gap"><Shield className="w-4 h-4" style={{ color: '#da1e28' }} /><span className="text-sm text-secondary">Supplier URLs</span></div>
           <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.supplierUrls.length || 0}</div>
         </Tile>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={allProductIds} label="AI Bulk Fix" />
       </div>
 
       {(data?.groups.length || 0) > 0 && (
@@ -1511,6 +1746,10 @@ function ImagesTab() {
         <Tile><div className="text-sm text-secondary">Missing Alt Text</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingAltText || 0}</div></Tile>
       </div>
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.results?.filter(r => r.score < 80).map(r => r.productId) || []} label="AI Bulk Fix" />
+      </div>
+
       <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
         <div style={{ flex: 1, minWidth: '200px' }}>
           <CarbonSearch
@@ -1631,6 +1870,10 @@ function StaleContentTab() {
         <Tile><div className="text-sm text-secondary">Average Age</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.averageAge || 0}</div><div className="text-xs text-secondary">days since update</div></Tile>
       </div>
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.staleProducts?.map(p => p.productId) || []} label="AI Bulk Fix" />
+      </div>
+
       {(data?.staleCount || 0) > 0 && (
         <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
           <Tile>
@@ -1725,6 +1968,10 @@ function LinksTab() {
         <Tile><div className="text-sm text-secondary">External Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalExternalLinks || 0}</div></Tile>
         <Tile><div className="text-sm text-secondary">Supplier Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.supplierLinks || 0}</div></Tile>
         <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingNofollow || 0}</div></Tile>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.results?.map(r => r.productId) || []} label="AI Bulk Fix" />
       </div>
 
       {(data?.results.length || 0) > 0 ? (
@@ -1869,6 +2116,10 @@ function InterlinkingTab() {
           <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-cluster-count">{clusters.length}</div>
           <div className="text-xs text-secondary">groups found</div>
         </Tile>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
+        <BulkFixButton productIds={data?.suggestions?.filter(s => s.linkCount === 0).map(s => s.productId) || []} label="AI Bulk Fix" />
       </div>
 
       {clusters.length > 0 && (
