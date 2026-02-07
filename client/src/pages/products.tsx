@@ -1,19 +1,25 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Search, Filter, RefreshCw } from "lucide-react";
+import { Search as SearchIcon, RefreshCw } from "lucide-react";
 import { ProductTable } from "@/components/product-table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Button, Dropdown, Search } from "@carbon/react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, Shop } from "@shared/schema";
+
+const statusItems = [
+  { id: "all", text: "All Status" },
+  { id: "active", text: "Active" },
+  { id: "draft", text: "Draft" },
+  { id: "archived", text: "Archived" },
+];
+
+const stockItems = [
+  { id: "all", text: "All Stock" },
+  { id: "in_stock", text: "In Stock" },
+  { id: "low_stock", text: "Low Stock" },
+  { id: "out_of_stock", text: "Out of Stock" },
+];
 
 export default function Products() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,13 +80,13 @@ export default function Products() {
 
   if (!shop?.isActive) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <h2 className="text-xl font-semibold mb-2">No Store Connected</h2>
-        <p className="text-muted-foreground mb-4">
+      <div className="empty-state">
+        <h3>No Store Connected</h3>
+        <p>
           Connect your Shopify store to view and manage products.
         </p>
-        <Button asChild>
-          <a href="/">Go to Dashboard</a>
+        <Button kind="primary" as="a" href="/" style={{ marginTop: "1rem" }}>
+          Go to Dashboard
         </Button>
       </div>
     );
@@ -88,70 +94,64 @@ export default function Products() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Products</h1>
-          <p className="text-muted-foreground">
+          <h1>Products</h1>
+          <p>
             Manage your product inventory
           </p>
         </div>
-        <Button asChild>
-          <a href="/sync" data-testid="button-sync-products">
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Sync Products
-          </a>
+        <Button kind="primary" as="a" href="/sync" data-testid="button-sync-products" renderIcon={() => <RefreshCw className="w-4 h-4" />}>
+          Sync Products
         </Button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
+      <div className="flex-between" style={{ flexWrap: "wrap" }}>
+        <div style={{ flex: 1, minWidth: "200px" }}>
+          <Search
+            size="md"
+            labelText="Search products"
             placeholder="Search products, SKU, vendor..."
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-10"
+            onChange={(e: any) => setSearchQuery(e.target.value)}
             data-testid="input-search-products"
           />
         </div>
-        <div className="flex gap-2">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[140px]" data-testid="select-status-filter">
-              <Filter className="w-4 h-4 mr-2" />
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="archived">Archived</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={stockFilter} onValueChange={setStockFilter}>
-            <SelectTrigger className="w-[140px]" data-testid="select-stock-filter">
-              <SelectValue placeholder="Stock" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Stock</SelectItem>
-              <SelectItem value="in_stock">In Stock</SelectItem>
-              <SelectItem value="low_stock">Low Stock</SelectItem>
-              <SelectItem value="out_of_stock">Out of Stock</SelectItem>
-            </SelectContent>
-          </Select>
+        <div className="flex-gap">
+          <Dropdown
+            id="status-filter"
+            titleText=""
+            label="Status"
+            items={statusItems}
+            selectedItem={statusItems.find(i => i.id === statusFilter) || statusItems[0]}
+            onChange={({ selectedItem }: any) => setStatusFilter(selectedItem?.id || "all")}
+            data-testid="select-status-filter"
+            style={{ minWidth: "140px" }}
+          />
+          <Dropdown
+            id="stock-filter"
+            titleText=""
+            label="Stock"
+            items={stockItems}
+            selectedItem={stockItems.find(i => i.id === stockFilter) || stockItems[0]}
+            onChange={({ selectedItem }: any) => setStockFilter(selectedItem?.id || "all")}
+            data-testid="select-stock-filter"
+            style={{ minWidth: "140px" }}
+          />
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
+      <div className="flex-between">
+        <span className="text-sm text-secondary">
           Showing {filteredProducts.length} of {products.length} products
-        </div>
+        </span>
         {selectedProducts.length > 0 && (
-          <div className="flex items-center gap-2">
+          <div className="flex-gap">
             <span className="text-sm font-medium" data-testid="text-selected-count">
               {selectedProducts.length} selected
             </span>
             <Button
-              variant="outline"
+              kind="secondary"
               size="sm"
               onClick={() => setSelectedProducts([])}
               data-testid="button-clear-selection"

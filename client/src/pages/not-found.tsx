@@ -1,21 +1,18 @@
-import { Card, CardContent } from "@/components/ui/card";
+import { Tile } from "@carbon/react";
 import { AlertCircle } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md mx-4">
-        <CardContent className="pt-6">
-          <div className="flex mb-4 gap-2">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h1 className="text-2xl font-bold text-gray-900">404 Page Not Found</h1>
-          </div>
-
-          <p className="mt-4 text-sm text-gray-600">
-            Did you forget to add the page to the router?
-          </p>
-        </CardContent>
-      </Card>
+    <div className="empty-state">
+      <Tile>
+        <div className="flex-gap mb-3">
+          <AlertCircle className="h-8 w-8" style={{ color: 'var(--cds-support-error)' }} />
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 600 }}>404 Page Not Found</h1>
+        </div>
+        <p className="text-secondary text-sm mt-4">
+          Did you forget to add the page to the router?
+        </p>
+      </Tile>
     </div>
   );
 }

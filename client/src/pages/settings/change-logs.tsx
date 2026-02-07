@@ -1,7 +1,6 @@
 import { History } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Toggle } from '@carbon/react';
 
 export default function ChangeLogsSettings() {
   return (
@@ -13,18 +12,16 @@ export default function ChangeLogsSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="enableChangeLogs">Enable Change Logs</Label>
-              <p className="text-sm text-muted-foreground">Track all SEO changes made to products</p>
-            </div>
-            <Switch
-              id="enableChangeLogs"
-              checked={data?.enableChangeLogs ?? true}
-              onCheckedChange={(checked) => setData({ ...data, enableChangeLogs: checked })}
-              data-testid="switch-enable-logs"
-            />
-          </div>
+          <Toggle
+            id="enableChangeLogs"
+            labelText="Enable Change Logs"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.enableChangeLogs ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, enableChangeLogs: checked })}
+            data-testid="switch-enable-logs"
+          />
+          <p className="text-sm text-secondary">Track all SEO changes made to products</p>
         </div>
       )}
     </SettingsPageLayout>

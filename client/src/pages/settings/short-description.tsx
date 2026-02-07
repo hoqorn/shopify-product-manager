@@ -1,14 +1,6 @@
 import { AlignLeft } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { TextInput, Dropdown } from '@carbon/react';
 
 export default function ShortDescriptionSettings() {
   return (
@@ -20,61 +12,70 @@ export default function ShortDescriptionSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="maxChars">Max Characters</Label>
-            <Input
-              id="maxChars"
-              type="number"
-              value={data?.maxChars || 300}
-              onChange={(e) => setData({ ...data, maxChars: parseInt(e.target.value) || 300 })}
-              data-testid="input-max-chars"
-            />
-          </div>
+          <TextInput
+            id="maxChars"
+            labelText="Max Characters"
+            type="number"
+            value={String(data?.maxChars || 300)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxChars: parseInt(e.target.value) || 300 })}
+            data-testid="input-max-chars"
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="format">Format</Label>
-            <Select
-              value={data?.format || "paragraph"}
-              onValueChange={(value) => setData({ ...data, format: value })}
-            >
-              <SelectTrigger data-testid="select-format">
-                <SelectValue placeholder="Select format" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="paragraph">Paragraph</SelectItem>
-                <SelectItem value="bullets">Bullet Points</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Dropdown
+            id="format"
+            label="Select"
+              titleText="Format"
+            items={[
+              { id: "paragraph", label: "Paragraph" },
+              { id: "bullets", label: "Bullet Points" },
+            ]}
+            itemToString={(item: { id: string; label: string }) => item ? item.label : ''}
+            selectedItem={
+              [
+                { id: "paragraph", label: "Paragraph" },
+                { id: "bullets", label: "Bullet Points" },
+              ].find(i => i.id === (data?.format || "paragraph")) || { id: "paragraph", label: "Paragraph" }
+            }
+            onChange={({ selectedItem }: { selectedItem: { id: string; label: string } }) => {
+              if (selectedItem) setData({ ...data, format: selectedItem.id });
+            }}
+            data-testid="select-format"
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="bulletCount">Bullet Count</Label>
-            <Input
+          <div>
+            <TextInput
               id="bulletCount"
+              labelText="Bullet Count"
               type="number"
-              value={data?.bulletCount || 5}
-              onChange={(e) => setData({ ...data, bulletCount: parseInt(e.target.value) || 5 })}
+              value={String(data?.bulletCount || 5)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, bulletCount: parseInt(e.target.value) || 5 })}
               data-testid="input-bullet-count"
             />
-            <p className="text-sm text-muted-foreground">Number of bullets when using bullet format</p>
+            <p className="text-sm text-secondary mt-1">Number of bullets when using bullet format</p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="tone">Tone</Label>
-            <Select
-              value={data?.tone || "neutral"}
-              onValueChange={(value) => setData({ ...data, tone: value })}
-            >
-              <SelectTrigger data-testid="select-tone">
-                <SelectValue placeholder="Select tone" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="neutral">Neutral</SelectItem>
-                <SelectItem value="sales">Sales-focused</SelectItem>
-                <SelectItem value="technical">Technical</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Dropdown
+            id="tone"
+            label="Select"
+              titleText="Tone"
+            items={[
+              { id: "neutral", label: "Neutral" },
+              { id: "sales", label: "Sales-focused" },
+              { id: "technical", label: "Technical" },
+            ]}
+            itemToString={(item: { id: string; label: string }) => item ? item.label : ''}
+            selectedItem={
+              [
+                { id: "neutral", label: "Neutral" },
+                { id: "sales", label: "Sales-focused" },
+                { id: "technical", label: "Technical" },
+              ].find(i => i.id === (data?.tone || "neutral")) || { id: "neutral", label: "Neutral" }
+            }
+            onChange={({ selectedItem }: { selectedItem: { id: string; label: string } }) => {
+              if (selectedItem) setData({ ...data, tone: selectedItem.id });
+            }}
+            data-testid="select-tone"
+          />
         </div>
       )}
     </SettingsPageLayout>

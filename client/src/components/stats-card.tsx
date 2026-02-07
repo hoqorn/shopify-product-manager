@@ -1,4 +1,4 @@
-import { Card, CardContent } from "@/components/ui/card";
+import { Tile } from '@carbon/react';
 import { type LucideIcon } from "lucide-react";
 
 interface StatsCardProps {
@@ -14,30 +14,28 @@ interface StatsCardProps {
 
 export function StatsCard({ title, value, subtitle, icon: Icon, trend }: StatsCardProps) {
   return (
-    <Card className="hover-elevate">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="flex flex-col gap-1">
-            <span className="text-sm text-muted-foreground">{title}</span>
-            <span className="text-3xl font-bold tracking-tight">{value}</span>
-            {subtitle && (
-              <span className="text-sm text-muted-foreground">{subtitle}</span>
-            )}
-            {trend && (
-              <span
-                className={`text-sm font-medium ${
-                  trend.isPositive ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                {trend.isPositive ? "+" : ""}{trend.value}% from last sync
-              </span>
-            )}
-          </div>
-          <div className="flex items-center justify-center w-12 h-12 rounded-md bg-primary/10">
-            <Icon className="w-6 h-6 text-primary" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <Tile className="stat-tile">
+      <div>
+        <div className="stat-label">{title}</div>
+        <div className="stat-value">{value}</div>
+        {subtitle && (
+          <div className="stat-subtitle">{subtitle}</div>
+        )}
+        {trend && (
+          <span
+            style={{
+              fontSize: '0.875rem',
+              fontWeight: 500,
+              color: trend.isPositive ? 'var(--cds-support-success)' : 'var(--cds-support-error)',
+            }}
+          >
+            {trend.isPositive ? "+" : ""}{trend.value}% from last sync
+          </span>
+        )}
+      </div>
+      <div className="stat-icon">
+        <Icon size={24} style={{ color: 'var(--cds-interactive)' }} />
+      </div>
+    </Tile>
   );
 }

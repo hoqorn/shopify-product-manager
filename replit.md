@@ -14,11 +14,19 @@ Preferred communication style: Simple, everyday language.
 - **Framework**: React 18 with TypeScript
 - **Routing**: Wouter (lightweight React router)
 - **State Management**: TanStack React Query for server state caching and synchronization
-- **UI Components**: shadcn/ui component library built on Radix UI primitives
-- **Styling**: Tailwind CSS with CSS variables for theming (light/dark mode support)
-- **Build Tool**: Vite for development and production builds
+- **UI Components**: IBM Carbon Design System (@carbon/react) with Carbon icons (@carbon/icons-react)
+- **Styling**: Carbon SCSS design tokens + custom carbon.scss utility classes
+- **Fonts**: IBM Plex Sans and IBM Plex Mono via Google Fonts CDN
+- **Build Tool**: Vite with SCSS modern-compiler API for Carbon compatibility
 
-The frontend follows a page-based structure with reusable components. Pages include Dashboard, Products, Sync, and Settings. Components are organized into UI primitives (`components/ui/`) and feature-specific components.
+The frontend follows a page-based structure with reusable components. Pages include Dashboard, Products, Sync, Settings (20 sub-pages), SEO Tools (10 tabs), Categories, Backups, and API Integrations. Components are organized into feature-specific components with Carbon UI Shell for navigation layout.
+
+### Carbon Design System Notes
+- Carbon Dropdown requires both `titleText` and `label` props
+- Carbon ProgressBar requires `label` prop (use `hideLabel` to hide visually)
+- Toast notifications use a custom global state system (use-toast.ts)
+- Navigation uses Carbon UIShell (Header, SideNav, SideNavItems)
+- Vite config uses `css.preprocessorOptions.scss.api: 'modern-compiler'` for Carbon SCSS
 
 ### Backend Architecture
 - **Framework**: Express.js with TypeScript
@@ -60,7 +68,7 @@ Database tables:
 - **Product Categories**: AI-powered product categorization with Shopify integration
 - **Product Backups**: Automatic and manual backup system
 - **Product Interlinking**: Internal link suggestion engine
-- **SEO Settings**: Comprehensive settings management
+- **SEO Settings**: Comprehensive settings management (20 setting categories)
 
 ### Build & Deployment
 - **Development**: `npm run dev` runs Vite dev server with HMR
@@ -86,4 +94,5 @@ Database tables:
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks (auto-set in Replit)
 
 ## Recent Changes
+- 2026-02-07: Complete UI redesign - migrated from shadcn/ui + Tailwind CSS to IBM Carbon Design System. All 31 pages and 5 core components converted. Custom carbon.scss with 370+ utility classes. IBM Plex fonts loaded via Google Fonts CDN.
 - 2026-02-06: Initial project setup from zip file. Made Shopify API initialization conditional so app can start without API keys configured.

@@ -1,7 +1,6 @@
 import { ClipboardCheck } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Toggle } from '@carbon/react';
 
 export default function AuditsSettings() {
   return (
@@ -13,85 +12,73 @@ export default function AuditsSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="enableAudits">Enable Audits</Label>
-              <p className="text-sm text-muted-foreground">Run SEO audits on products</p>
-            </div>
-            <Switch
-              id="enableAudits"
-              checked={data?.enableAudits ?? true}
-              onCheckedChange={(checked) => setData({ ...data, enableAudits: checked })}
-              data-testid="switch-enable-audits"
-            />
-          </div>
+          <Toggle
+            id="enableAudits"
+            labelText="Enable Audits"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.enableAudits ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, enableAudits: checked })}
+            data-testid="switch-enable-audits"
+          />
+          <p className="text-sm text-secondary">Run SEO audits on products</p>
 
-          <h3 className="font-medium pt-4">Audit Flags</h3>
+          <h3 className="font-medium" style={{ paddingTop: '1rem' }}>Audit Flags</h3>
           <div className="space-y-4 pl-4 border-l-2 border-muted">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="flagMissingMeta">Flag Missing Meta</Label>
-                <p className="text-sm text-muted-foreground">Detect missing titles/descriptions</p>
-              </div>
-              <Switch
-                id="flagMissingMeta"
-                checked={data?.flagMissingMeta ?? true}
-                onCheckedChange={(checked) => setData({ ...data, flagMissingMeta: checked })}
-                data-testid="switch-flag-missing-meta"
-              />
-            </div>
+            <Toggle
+              id="flagMissingMeta"
+              labelText="Flag Missing Meta"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.flagMissingMeta ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, flagMissingMeta: checked })}
+              data-testid="switch-flag-missing-meta"
+            />
+            <p className="text-sm text-secondary">Detect missing titles/descriptions</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="flagDuplicateTitles">Flag Duplicate Titles</Label>
-                <p className="text-sm text-muted-foreground">Detect duplicate page titles</p>
-              </div>
-              <Switch
-                id="flagDuplicateTitles"
-                checked={data?.flagDuplicateTitles ?? true}
-                onCheckedChange={(checked) => setData({ ...data, flagDuplicateTitles: checked })}
-                data-testid="switch-flag-duplicate"
-              />
-            </div>
+            <Toggle
+              id="flagDuplicateTitles"
+              labelText="Flag Duplicate Titles"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.flagDuplicateTitles ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, flagDuplicateTitles: checked })}
+              data-testid="switch-flag-duplicate"
+            />
+            <p className="text-sm text-secondary">Detect duplicate page titles</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="flagThinContent">Flag Thin Content</Label>
-                <p className="text-sm text-muted-foreground">Detect pages with little content</p>
-              </div>
-              <Switch
-                id="flagThinContent"
-                checked={data?.flagThinContent ?? true}
-                onCheckedChange={(checked) => setData({ ...data, flagThinContent: checked })}
-                data-testid="switch-flag-thin"
-              />
-            </div>
+            <Toggle
+              id="flagThinContent"
+              labelText="Flag Thin Content"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.flagThinContent ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, flagThinContent: checked })}
+              data-testid="switch-flag-thin"
+            />
+            <p className="text-sm text-secondary">Detect pages with little content</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="flagAltMissing">Flag Missing Alt Text</Label>
-                <p className="text-sm text-muted-foreground">Detect images without alt text</p>
-              </div>
-              <Switch
-                id="flagAltMissing"
-                checked={data?.flagAltMissing ?? true}
-                onCheckedChange={(checked) => setData({ ...data, flagAltMissing: checked })}
-                data-testid="switch-flag-alt"
-              />
-            </div>
+            <Toggle
+              id="flagAltMissing"
+              labelText="Flag Missing Alt Text"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.flagAltMissing ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, flagAltMissing: checked })}
+              data-testid="switch-flag-alt"
+            />
+            <p className="text-sm text-secondary">Detect images without alt text</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="flagBrokenLinks">Flag Broken Links</Label>
-                <p className="text-sm text-muted-foreground">Detect broken internal links</p>
-              </div>
-              <Switch
-                id="flagBrokenLinks"
-                checked={data?.flagBrokenLinks ?? true}
-                onCheckedChange={(checked) => setData({ ...data, flagBrokenLinks: checked })}
-                data-testid="switch-flag-broken"
-              />
-            </div>
+            <Toggle
+              id="flagBrokenLinks"
+              labelText="Flag Broken Links"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.flagBrokenLinks ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, flagBrokenLinks: checked })}
+              data-testid="switch-flag-broken"
+            />
+            <p className="text-sm text-secondary">Detect broken internal links</p>
           </div>
         </div>
       )}

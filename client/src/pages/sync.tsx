@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { RefreshCw, ArrowDownToLine, ArrowUpFromLine, CheckCircle2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { Tile, Button, ProgressBar, InlineLoading } from "@carbon/react";
 import { SyncHistory } from "@/components/sync-history";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -70,13 +68,13 @@ export default function Sync() {
 
   if (!shop?.isActive) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <h2 className="text-xl font-semibold mb-2">No Store Connected</h2>
-        <p className="text-muted-foreground mb-4">
+      <div className="empty-state">
+        <h2>No Store Connected</h2>
+        <p className="text-secondary mb-4">
           Connect your Shopify store to sync products.
         </p>
-        <Button asChild>
-          <a href="/">Go to Dashboard</a>
+        <Button kind="primary" as="a" href="/">
+          Go to Dashboard
         </Button>
       </div>
     );
@@ -84,102 +82,96 @@ export default function Sync() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Sync Products</h1>
-        <p className="text-muted-foreground">
-          Sync your products and inventory with Shopify
-        </p>
+      <div className="page-header">
+        <div>
+          <h1>Sync Products</h1>
+          <p>Sync your products and inventory with Shopify</p>
+        </div>
       </div>
 
       {isSyncing && (
-        <Card className="border-primary/50 bg-primary/5">
-          <CardContent className="p-6">
-            <div className="flex items-center gap-4">
-              <RefreshCw className="w-6 h-6 text-primary animate-spin" />
-              <div className="flex-1">
-                <p className="font-medium">Syncing products...</p>
-                <Progress value={syncProgress} className="mt-2" />
-              </div>
-              {syncProgress === 100 && (
-                <CheckCircle2 className="w-6 h-6 text-green-500" />
-              )}
+        <Tile>
+          <div className="flex-gap-lg">
+            <RefreshCw className="w-6 h-6 animate-spin" style={{ color: 'var(--cds-interactive)' }} />
+            <div style={{ flex: 1 }}>
+              <p className="font-medium">Syncing products...</p>
+              <ProgressBar
+                value={syncProgress}
+                max={100}
+                label="Sync progress"
+                hideLabel
+                className="mt-2"
+              />
             </div>
-          </CardContent>
-        </Card>
+            {syncProgress === 100 && (
+              <CheckCircle2 className="w-6 h-6" style={{ color: 'var(--cds-support-success)' }} />
+            )}
+          </div>
+        </Tile>
       )}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card className="hover-elevate">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ArrowDownToLine className="w-5 h-5 text-primary" />
-              Import from Shopify
-            </CardTitle>
-            <CardDescription>
-              Pull all products and inventory from your Shopify store
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button
-              onClick={() => handleSync("import")}
-              disabled={isSyncing}
-              className="w-full"
-              data-testid="button-import-sync"
-            >
-              <ArrowDownToLine className="w-4 h-4 mr-2" />
-              Import Products
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="two-column-grid">
+        <Tile>
+          <h4 className="flex-gap mb-1">
+            <ArrowDownToLine className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+            Import from Shopify
+          </h4>
+          <p className="text-secondary text-sm mb-4">
+            Pull all products and inventory from your Shopify store
+          </p>
+          <Button
+            kind="primary"
+            onClick={() => handleSync("import")}
+            disabled={isSyncing}
+            className="w-full"
+            data-testid="button-import-sync"
+          >
+            <ArrowDownToLine className="w-4 h-4 mr-2" />
+            Import Products
+          </Button>
+        </Tile>
 
-        <Card className="hover-elevate">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ArrowUpFromLine className="w-5 h-5 text-primary" />
-              Push to Shopify
-            </CardTitle>
-            <CardDescription>
-              Push inventory updates back to your Shopify store
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button
-              onClick={() => handleSync("export")}
-              disabled={isSyncing}
-              variant="outline"
-              className="w-full"
-              data-testid="button-export-sync"
-            >
-              <ArrowUpFromLine className="w-4 h-4 mr-2" />
-              Push Inventory
-            </Button>
-          </CardContent>
-        </Card>
+        <Tile>
+          <h4 className="flex-gap mb-1">
+            <ArrowUpFromLine className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+            Push to Shopify
+          </h4>
+          <p className="text-secondary text-sm mb-4">
+            Push inventory updates back to your Shopify store
+          </p>
+          <Button
+            kind="secondary"
+            onClick={() => handleSync("export")}
+            disabled={isSyncing}
+            className="w-full"
+            data-testid="button-export-sync"
+          >
+            <ArrowUpFromLine className="w-4 h-4 mr-2" />
+            Push Inventory
+          </Button>
+        </Tile>
       </div>
 
-      <Card className="hover-elevate">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <RefreshCw className="w-5 h-5 text-primary" />
-            Full Sync
-          </CardTitle>
-          <CardDescription>
-            Perform a complete two-way sync between your app and Shopify
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            onClick={() => handleSync("full")}
-            disabled={isSyncing}
-            size="lg"
-            className="w-full"
-            data-testid="button-full-sync"
-          >
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Start Full Sync
-          </Button>
-        </CardContent>
-      </Card>
+      <Tile>
+        <h4 className="flex-gap mb-1">
+          <RefreshCw className="w-5 h-5" style={{ color: 'var(--cds-interactive)' }} />
+          Full Sync
+        </h4>
+        <p className="text-secondary text-sm mb-4">
+          Perform a complete two-way sync between your app and Shopify
+        </p>
+        <Button
+          kind="primary"
+          onClick={() => handleSync("full")}
+          disabled={isSyncing}
+          size="lg"
+          className="w-full"
+          data-testid="button-full-sync"
+        >
+          <RefreshCw className="w-4 h-4 mr-2" />
+          Start Full Sync
+        </Button>
+      </Tile>
 
       <SyncHistory logs={syncLogs} isLoading={isLoadingSyncLogs} />
     </div>

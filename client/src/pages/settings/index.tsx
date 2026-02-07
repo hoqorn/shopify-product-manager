@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { useLocation } from "wouter";
 import {
   Settings,
   Link2,
@@ -24,17 +24,7 @@ import {
   Download,
   Upload,
 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { ClickableTile, Button, Modal, TextArea } from '@carbon/react';
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { SeoSettings } from "@shared/settings-defaults";
@@ -62,6 +52,7 @@ const settingsSections = [
 
 export default function SettingsIndex() {
   const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [showImport, setShowImport] = useState(false);
   const [importJson, setImportJson] = useState("");
 
@@ -101,74 +92,71 @@ export default function SettingsIndex() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <h1 className="flex-gap">
             <Settings className="w-6 h-6" />
             SEO Settings
           </h1>
-          <p className="text-muted-foreground">
+          <p className="text-secondary">
             Configure SEO rules and templates for your store
           </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setShowImport(true)} data-testid="button-import-settings">
+        <div className="flex-gap">
+          <Button kind="tertiary" onClick={() => setShowImport(true)} data-testid="button-import-settings">
             <Upload className="w-4 h-4 mr-2" />
             Import
           </Button>
-          <Button variant="outline" onClick={handleExport} data-testid="button-export-settings">
+          <Button kind="tertiary" onClick={handleExport} data-testid="button-export-settings">
             <Download className="w-4 h-4 mr-2" />
             Export
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="three-column-grid">
         {settingsSections.map((section) => {
           const Icon = section.icon;
           return (
-            <Link key={section.id} href={`/settings/${section.id}`}>
-              <Card className="hover-elevate cursor-pointer h-full" data-testid={`card-settings-${section.id}`}>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <Icon className="w-4 h-4" />
-                    {section.label}
-                  </CardTitle>
-                  <CardDescription className="text-sm">
-                    {section.description}
-                  </CardDescription>
-                </CardHeader>
-              </Card>
-            </Link>
+            <ClickableTile
+              key={section.id}
+              onClick={() => navigate(`/settings/${section.id}`)}
+              data-testid={`card-settings-${section.id}`}
+            >
+              <div className="flex-gap mb-2">
+                <Icon className="w-4 h-4" />
+                <span className="font-semibold">{section.label}</span>
+              </div>
+              <p className="text-secondary text-sm">
+                {section.description}
+              </p>
+            </ClickableTile>
           );
         })}
       </div>
 
-      <Dialog open={showImport} onOpenChange={setShowImport}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Import Settings</DialogTitle>
-            <DialogDescription>
-              Paste your exported settings JSON below to import.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={importJson}
-            onChange={(e) => setImportJson(e.target.value)}
-            placeholder='{"urlCanonical": {...}, ...}'
-            className="min-h-[200px] font-mono text-sm"
-            data-testid="textarea-import-json"
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowImport(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleImport} data-testid="button-confirm-import">
-              Import
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Modal
+        open={showImport}
+        onRequestClose={() => setShowImport(false)}
+        onRequestSubmit={handleImport}
+        modalHeading="Import Settings"
+        primaryButtonText="Import"
+        secondaryButtonText="Cancel"
+        data-testid="button-confirm-import"
+      >
+        <p className="text-secondary mb-4">
+          Paste your exported settings JSON below to import.
+        </p>
+        <TextArea
+          id="import-json"
+          labelText="Settings JSON"
+          value={importJson}
+          onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setImportJson(e.target.value)}
+          placeholder='{"urlCanonical": {...}, ...}'
+          rows={10}
+          data-testid="textarea-import-json"
+        />
+      </Modal>
     </div>
   );
 }

@@ -1,15 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Package, RefreshCw, TrendingUp, AlertTriangle, BarChart3, Search } from "lucide-react";
 import { StatsCard } from "@/components/stats-card";
 import { SyncHistory } from "@/components/sync-history";
 import { ConnectShop } from "@/components/connect-shop";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Progress } from "@/components/ui/progress";
+import { Tile, Button, ProgressBar, SkeletonPlaceholder } from "@carbon/react";
 import type { Product, Shop, SyncLog } from "@shared/schema";
 
 export default function Dashboard() {
+  const [, navigate] = useLocation();
+
   const { data: shop, isLoading: isLoadingShop } = useQuery<Shop>({
     queryKey: ["/api/shop"],
   });
@@ -59,19 +59,21 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-muted-foreground">
+          <h1>Dashboard</h1>
+          <p className="text-secondary">
             Overview of your Shopify product inventory
           </p>
         </div>
         {shop?.isActive && (
-          <Button asChild>
-            <a href="/sync" data-testid="button-sync-now">
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Sync Now
-            </a>
+          <Button
+            kind="primary"
+            onClick={() => navigate("/sync")}
+            data-testid="button-sync-now"
+            renderIcon={() => <RefreshCw className="w-4 h-4" />}
+          >
+            Sync Now
           </Button>
         )}
       </div>
@@ -82,21 +84,12 @@ export default function Dashboard() {
 
       {shop?.isActive && (
         <>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="stats-grid">
             {isLoading ? (
               [...Array(4)].map((_, i) => (
-                <Card key={i}>
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between">
-                      <div className="space-y-2">
-                        <Skeleton className="h-4 w-24" />
-                        <Skeleton className="h-8 w-16" />
-                        <Skeleton className="h-3 w-32" />
-                      </div>
-                      <Skeleton className="w-12 h-12 rounded-md" />
-                    </div>
-                  </CardContent>
-                </Card>
+                <Tile key={i} className="stat-tile">
+                  <SkeletonPlaceholder style={{ width: '100%', height: '80px' }} />
+                </Tile>
               ))
             ) : (
               <>
@@ -130,85 +123,88 @@ export default function Dashboard() {
           </div>
 
           {seoScores?.summary && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4" />
-                  SEO Health
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-4 mb-3 flex-wrap">
-                  <div>
-                    <div className="text-3xl font-bold" data-testid="text-seo-avg-score">{seoScores.summary.averageScore}</div>
-                    <div className="text-xs text-muted-foreground">Average Score</div>
-                  </div>
-                  <div className="flex-1">
-                    <Progress value={seoScores.summary.averageScore} className="h-3" />
-                  </div>
+            <Tile>
+              <div className="flex-gap mb-3">
+                <BarChart3 className="w-4 h-4" />
+                <h4 className="font-semibold">SEO Health</h4>
+              </div>
+              <div className="flex-gap-lg mb-3" style={{ flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '1.875rem', fontWeight: 600 }} data-testid="text-seo-avg-score">{seoScores.summary.averageScore}</div>
+                  <div className="text-xs text-secondary">Average Score</div>
                 </div>
-                <div className="flex gap-2 flex-wrap">
-                  {(["A", "B", "C", "D", "F"] as const).map(g => {
-                    const count = seoScores.summary.gradeDistribution[g] || 0;
-                    const colors: Record<string, string> = {
-                      A: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-                      B: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-                      C: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
-                      D: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
-                      F: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
-                    };
-                    return (
-                      <div key={g} className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium ${colors[g]}`} data-testid={`badge-dashboard-grade-${g}`}>
-                        <span>{g}</span>
-                        <span>{count}</span>
-                      </div>
-                    );
-                  })}
+                <div style={{ flex: 1 }}>
+                  <ProgressBar label="SEO Score" value={seoScores.summary.averageScore} max={100} hideLabel />
                 </div>
-                <Button variant="outline" size="sm" className="w-full mt-3" asChild>
-                  <a href="/seo-tools" data-testid="link-seo-tools">
-                    <BarChart3 className="w-3 h-3 mr-1.5" />
-                    View SEO Tools
-                  </a>
-                </Button>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                {(["A", "B", "C", "D", "F"] as const).map(g => {
+                  const count = seoScores.summary.gradeDistribution[g] || 0;
+                  return (
+                    <span key={g} className={`seo-grade grade-${g}`} data-testid={`badge-dashboard-grade-${g}`}>
+                      <span>{g}</span>
+                      <span>{count}</span>
+                    </span>
+                  );
+                })}
+              </div>
+              <Button
+                kind="tertiary"
+                size="sm"
+                className="w-full mt-3"
+                onClick={() => navigate("/seo-tools")}
+                data-testid="link-seo-tools"
+                renderIcon={() => <BarChart3 className="w-3 h-3" />}
+              >
+                View SEO Tools
+              </Button>
+            </Tile>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="two-column-grid">
             <SyncHistory logs={syncLogs.slice(0, 5)} isLoading={isLoadingSyncLogs} />
             
-            <Card>
-              <CardHeader>
-                <CardTitle>Quick Actions</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Button variant="outline" className="w-full justify-start" asChild>
-                  <a href="/products" data-testid="link-view-products">
-                    <Package className="w-4 h-4 mr-2" />
-                    View All Products
-                  </a>
+            <Tile>
+              <h4 className="font-semibold mb-3">Quick Actions</h4>
+              <div className="space-y-4">
+                <Button
+                  kind="tertiary"
+                  className="w-full"
+                  onClick={() => navigate("/products")}
+                  data-testid="link-view-products"
+                  renderIcon={() => <Package className="w-4 h-4" />}
+                >
+                  View All Products
                 </Button>
-                <Button variant="outline" className="w-full justify-start" asChild>
-                  <a href="/sync" data-testid="link-sync-products">
-                    <RefreshCw className="w-4 h-4 mr-2" />
-                    Sync Products
-                  </a>
+                <Button
+                  kind="tertiary"
+                  className="w-full"
+                  onClick={() => navigate("/sync")}
+                  data-testid="link-sync-products"
+                  renderIcon={() => <RefreshCw className="w-4 h-4" />}
+                >
+                  Sync Products
                 </Button>
-                <Button variant="outline" className="w-full justify-start" asChild>
-                  <a href="/seo" data-testid="link-seo-audit">
-                    <Search className="w-4 h-4 mr-2" />
-                    Run SEO Audit
-                  </a>
+                <Button
+                  kind="tertiary"
+                  className="w-full"
+                  onClick={() => navigate("/seo")}
+                  data-testid="link-seo-audit"
+                  renderIcon={() => <Search className="w-4 h-4" />}
+                >
+                  Run SEO Audit
                 </Button>
-                <Button variant="outline" className="w-full justify-start" asChild>
-                  <a href="/seo-tools" data-testid="link-seo-tools-quick">
-                    <BarChart3 className="w-4 h-4 mr-2" />
-                    SEO Tools
-                  </a>
+                <Button
+                  kind="tertiary"
+                  className="w-full"
+                  onClick={() => navigate("/seo-tools")}
+                  data-testid="link-seo-tools-quick"
+                  renderIcon={() => <BarChart3 className="w-4 h-4" />}
+                >
+                  SEO Tools
                 </Button>
-              </CardContent>
-            </Card>
+              </div>
+            </Tile>
           </div>
         </>
       )}

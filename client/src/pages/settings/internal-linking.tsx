@@ -1,9 +1,6 @@
 import { LinkIcon } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { TextInput, Toggle, TextArea } from '@carbon/react';
 
 export default function InternalLinkingSettings() {
   return (
@@ -15,55 +12,49 @@ export default function InternalLinkingSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="enableAutoLinks">Enable Auto Links</Label>
-              <p className="text-sm text-muted-foreground">Automatically link keywords to pages</p>
-            </div>
-            <Switch
-              id="enableAutoLinks"
-              checked={data?.enableAutoLinks ?? false}
-              onCheckedChange={(checked) => setData({ ...data, enableAutoLinks: checked })}
-              data-testid="switch-enable-auto-links"
-            />
-          </div>
+          <Toggle
+            id="enableAutoLinks"
+            labelText="Enable Auto Links"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.enableAutoLinks ?? false}
+            onToggle={(checked: boolean) => setData({ ...data, enableAutoLinks: checked })}
+            data-testid="switch-enable-auto-links"
+          />
+          <p className="text-sm text-secondary">Automatically link keywords to pages</p>
 
-          <div className="space-y-2">
-            <Label htmlFor="maxLinksPerPage">Max Links per Page</Label>
-            <Input
-              id="maxLinksPerPage"
-              type="number"
-              value={data?.maxLinksPerPage || 5}
-              onChange={(e) => setData({ ...data, maxLinksPerPage: parseInt(e.target.value) || 5 })}
-              data-testid="input-max-links"
-            />
-          </div>
+          <TextInput
+            id="maxLinksPerPage"
+            labelText="Max Links per Page"
+            type="number"
+            value={String(data?.maxLinksPerPage || 5)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxLinksPerPage: parseInt(e.target.value) || 5 })}
+            data-testid="input-max-links"
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="keywordToUrlMap">Keyword to URL Map</Label>
-            <Textarea
+          <div>
+            <TextArea
               id="keywordToUrlMap"
+              labelText="Keyword to URL Map"
               value={data?.keywordToUrlMap || ""}
-              onChange={(e) => setData({ ...data, keywordToUrlMap: e.target.value })}
-              placeholder="running shoes|/collections/running&#10;sneakers|/collections/sneakers"
-              className="min-h-[120px] font-mono text-sm"
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setData({ ...data, keywordToUrlMap: e.target.value })}
+              placeholder={"running shoes|/collections/running\nsneakers|/collections/sneakers"}
+              rows={6}
               data-testid="textarea-keyword-map"
             />
-            <p className="text-sm text-muted-foreground">One mapping per line: keyword|url</p>
+            <p className="text-sm text-secondary mt-1">One mapping per line: keyword|url</p>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="avoidSelfLinks">Avoid Self Links</Label>
-              <p className="text-sm text-muted-foreground">Prevent linking to the current page</p>
-            </div>
-            <Switch
-              id="avoidSelfLinks"
-              checked={data?.avoidSelfLinks ?? true}
-              onCheckedChange={(checked) => setData({ ...data, avoidSelfLinks: checked })}
-              data-testid="switch-avoid-self-links"
-            />
-          </div>
+          <Toggle
+            id="avoidSelfLinks"
+            labelText="Avoid Self Links"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.avoidSelfLinks ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, avoidSelfLinks: checked })}
+            data-testid="switch-avoid-self-links"
+          />
+          <p className="text-sm text-secondary">Prevent linking to the current page</p>
         </div>
       )}
     </SettingsPageLayout>

@@ -1,8 +1,6 @@
 import { FileText } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { TextInput, Toggle } from '@carbon/react';
 
 export default function FullDescriptionSettings() {
   return (
@@ -15,67 +13,57 @@ export default function FullDescriptionSettings() {
       {(data, setData) => (
         <div className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="minWords">Minimum Words</Label>
-              <Input
-                id="minWords"
-                type="number"
-                value={data?.minWords || 100}
-                onChange={(e) => setData({ ...data, minWords: parseInt(e.target.value) || 100 })}
-                data-testid="input-min-words"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="maxWords">Maximum Words</Label>
-              <Input
-                id="maxWords"
-                type="number"
-                value={data?.maxWords || 1000}
-                onChange={(e) => setData({ ...data, maxWords: parseInt(e.target.value) || 1000 })}
-                data-testid="input-max-words"
-              />
-            </div>
+            <TextInput
+              id="minWords"
+              labelText="Minimum Words"
+              type="number"
+              value={String(data?.minWords || 100)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, minWords: parseInt(e.target.value) || 100 })}
+              data-testid="input-min-words"
+            />
+            <TextInput
+              id="maxWords"
+              labelText="Maximum Words"
+              type="number"
+              value={String(data?.maxWords || 1000)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxWords: parseInt(e.target.value) || 1000 })}
+              data-testid="input-max-words"
+            />
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="allowHeadings">Allow Headings</Label>
-                <p className="text-sm text-muted-foreground">Allow H2, H3 headings in descriptions</p>
-              </div>
-              <Switch
-                id="allowHeadings"
-                checked={data?.allowHeadings ?? true}
-                onCheckedChange={(checked) => setData({ ...data, allowHeadings: checked })}
-                data-testid="switch-allow-headings"
-              />
-            </div>
+            <Toggle
+              id="allowHeadings"
+              labelText="Allow Headings"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.allowHeadings ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, allowHeadings: checked })}
+              data-testid="switch-allow-headings"
+            />
+            <p className="text-sm text-secondary">Allow H2, H3 headings in descriptions</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="addFaqBlock">Add FAQ Block</Label>
-                <p className="text-sm text-muted-foreground">Auto-generate FAQ section for products</p>
-              </div>
-              <Switch
-                id="addFaqBlock"
-                checked={data?.addFaqBlock ?? false}
-                onCheckedChange={(checked) => setData({ ...data, addFaqBlock: checked })}
-                data-testid="switch-add-faq"
-              />
-            </div>
+            <Toggle
+              id="addFaqBlock"
+              labelText="Add FAQ Block"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.addFaqBlock ?? false}
+              onToggle={(checked: boolean) => setData({ ...data, addFaqBlock: checked })}
+              data-testid="switch-add-faq"
+            />
+            <p className="text-sm text-secondary">Auto-generate FAQ section for products</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="keywordGuard">Keyword Guard</Label>
-                <p className="text-sm text-muted-foreground">Prevent keyword stuffing in descriptions</p>
-              </div>
-              <Switch
-                id="keywordGuard"
-                checked={data?.keywordGuard ?? true}
-                onCheckedChange={(checked) => setData({ ...data, keywordGuard: checked })}
-                data-testid="switch-keyword-guard"
-              />
-            </div>
+            <Toggle
+              id="keywordGuard"
+              labelText="Keyword Guard"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.keywordGuard ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, keywordGuard: checked })}
+              data-testid="switch-keyword-guard"
+            />
+            <p className="text-sm text-secondary">Prevent keyword stuffing in descriptions</p>
           </div>
         </div>
       )}

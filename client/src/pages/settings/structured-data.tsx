@@ -1,7 +1,6 @@
 import { Code } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Toggle } from '@carbon/react';
 
 export default function StructuredDataSettings() {
   return (
@@ -15,112 +14,96 @@ export default function StructuredDataSettings() {
         <div className="space-y-6">
           <h3 className="font-medium">Product Schema</h3>
           <div className="space-y-4 pl-4 border-l-2 border-muted">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="enableProductSchema">Enable Product Schema</Label>
-                <p className="text-sm text-muted-foreground">Add Product structured data to pages</p>
-              </div>
-              <Switch
-                id="enableProductSchema"
-                checked={data?.enableProductSchema ?? true}
-                onCheckedChange={(checked) => setData({ ...data, enableProductSchema: checked })}
-                data-testid="switch-product-schema"
-              />
-            </div>
+            <Toggle
+              id="enableProductSchema"
+              labelText="Enable Product Schema"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.enableProductSchema ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, enableProductSchema: checked })}
+              data-testid="switch-product-schema"
+            />
+            <p className="text-sm text-secondary">Add Product structured data to pages</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="includeOffers">Include Offers</Label>
-                <p className="text-sm text-muted-foreground">Add price and availability</p>
-              </div>
-              <Switch
-                id="includeOffers"
-                checked={data?.includeOffers ?? true}
-                onCheckedChange={(checked) => setData({ ...data, includeOffers: checked })}
-                data-testid="switch-offers"
-              />
-            </div>
+            <Toggle
+              id="includeOffers"
+              labelText="Include Offers"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.includeOffers ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, includeOffers: checked })}
+              data-testid="switch-offers"
+            />
+            <p className="text-sm text-secondary">Add price and availability</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="includeAvailability">Include Availability</Label>
-                <p className="text-sm text-muted-foreground">Add stock status</p>
-              </div>
-              <Switch
-                id="includeAvailability"
-                checked={data?.includeAvailability ?? true}
-                onCheckedChange={(checked) => setData({ ...data, includeAvailability: checked })}
-                data-testid="switch-availability"
-              />
-            </div>
+            <Toggle
+              id="includeAvailability"
+              labelText="Include Availability"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.includeAvailability ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, includeAvailability: checked })}
+              data-testid="switch-availability"
+            />
+            <p className="text-sm text-secondary">Add stock status</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="includeBrand">Include Brand</Label>
-                <p className="text-sm text-muted-foreground">Add brand information</p>
-              </div>
-              <Switch
-                id="includeBrand"
-                checked={data?.includeBrand ?? true}
-                onCheckedChange={(checked) => setData({ ...data, includeBrand: checked })}
-                data-testid="switch-brand"
-              />
-            </div>
+            <Toggle
+              id="includeBrand"
+              labelText="Include Brand"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.includeBrand ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, includeBrand: checked })}
+              data-testid="switch-brand"
+            />
+            <p className="text-sm text-secondary">Add brand information</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="includeGtinMpn">Include GTIN/MPN</Label>
-                <p className="text-sm text-muted-foreground">Add product identifiers</p>
-              </div>
-              <Switch
-                id="includeGtinMpn"
-                checked={data?.includeGtinMpn ?? true}
-                onCheckedChange={(checked) => setData({ ...data, includeGtinMpn: checked })}
-                data-testid="switch-gtin"
-              />
-            </div>
+            <Toggle
+              id="includeGtinMpn"
+              labelText="Include GTIN/MPN"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.includeGtinMpn ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, includeGtinMpn: checked })}
+              data-testid="switch-gtin"
+            />
+            <p className="text-sm text-secondary">Add product identifiers</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="includeAggregateRating">Include Aggregate Rating</Label>
-                <p className="text-sm text-muted-foreground">Add review ratings</p>
-              </div>
-              <Switch
-                id="includeAggregateRating"
-                checked={data?.includeAggregateRating ?? false}
-                onCheckedChange={(checked) => setData({ ...data, includeAggregateRating: checked })}
-                data-testid="switch-rating"
-              />
-            </div>
+            <Toggle
+              id="includeAggregateRating"
+              labelText="Include Aggregate Rating"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.includeAggregateRating ?? false}
+              onToggle={(checked: boolean) => setData({ ...data, includeAggregateRating: checked })}
+              data-testid="switch-rating"
+            />
+            <p className="text-sm text-secondary">Add review ratings</p>
           </div>
 
-          <h3 className="font-medium pt-4">Other Schemas</h3>
+          <h3 className="font-medium" style={{ paddingTop: '1rem' }}>Other Schemas</h3>
           <div className="space-y-4 pl-4 border-l-2 border-muted">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="breadcrumbSchema">Breadcrumb Schema</Label>
-                <p className="text-sm text-muted-foreground">Add navigation breadcrumbs</p>
-              </div>
-              <Switch
-                id="breadcrumbSchema"
-                checked={data?.breadcrumbSchema ?? true}
-                onCheckedChange={(checked) => setData({ ...data, breadcrumbSchema: checked })}
-                data-testid="switch-breadcrumb"
-              />
-            </div>
+            <Toggle
+              id="breadcrumbSchema"
+              labelText="Breadcrumb Schema"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.breadcrumbSchema ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, breadcrumbSchema: checked })}
+              data-testid="switch-breadcrumb"
+            />
+            <p className="text-sm text-secondary">Add navigation breadcrumbs</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="organizationSchema">Organization Schema</Label>
-                <p className="text-sm text-muted-foreground">Add business information</p>
-              </div>
-              <Switch
-                id="organizationSchema"
-                checked={data?.organizationSchema ?? true}
-                onCheckedChange={(checked) => setData({ ...data, organizationSchema: checked })}
-                data-testid="switch-organization"
-              />
-            </div>
+            <Toggle
+              id="organizationSchema"
+              labelText="Organization Schema"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.organizationSchema ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, organizationSchema: checked })}
+              data-testid="switch-organization"
+            />
+            <p className="text-sm text-secondary">Add business information</p>
           </div>
         </div>
       )}

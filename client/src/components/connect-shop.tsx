@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { Store, ArrowRight, CheckCircle2 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Tile, TextInput, Button } from '@carbon/react';
 import type { Shop } from "@shared/schema";
 
 interface ConnectShopProps {
@@ -27,69 +24,76 @@ export function ConnectShop({ shop, onConnect, isConnecting }: ConnectShopProps)
 
   if (shop?.isActive) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-green-500" />
-            Connected Store
-          </CardTitle>
-          <CardDescription>Your Shopify store is connected and ready</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-4 p-4 bg-muted rounded-md">
-            <div className="flex items-center justify-center w-12 h-12 rounded-md bg-primary/10">
-              <Store className="w-6 h-6 text-primary" />
-            </div>
-            <div className="flex-1">
-              <p className="font-medium">{shop.shopDomain}</p>
-              <p className="text-sm text-muted-foreground">
-                Connected {shop.installedAt ? new Date(shop.installedAt).toLocaleDateString() : ""}
-              </p>
-            </div>
+      <Tile>
+        <h4 className="section-title flex-gap">
+          <CheckCircle2 size={20} style={{ color: 'var(--cds-support-success)' }} />
+          Connected Store
+        </h4>
+        <p className="section-description">Your Shopify store is connected and ready</p>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '1rem',
+          padding: '1rem',
+          background: 'var(--cds-layer-01)',
+          borderRadius: '4px',
+        }}>
+          <div className="stat-icon">
+            <Store size={24} style={{ color: 'var(--cds-interactive)' }} />
           </div>
-        </CardContent>
-      </Card>
+          <div style={{ flex: 1 }}>
+            <p className="font-medium">{shop.shopDomain}</p>
+            <p className="text-sm text-secondary">
+              Connected {shop.installedAt ? new Date(shop.installedAt).toLocaleDateString() : ""}
+            </p>
+          </div>
+        </div>
+      </Tile>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Connect Your Store</CardTitle>
-        <CardDescription>
-          Enter your Shopify store domain to get started
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="shop-domain">Store Domain</Label>
-            <div className="flex gap-2">
-              <Input
-                id="shop-domain"
-                placeholder="your-store"
-                value={shopDomain}
-                onChange={(e) => setShopDomain(e.target.value)}
-                className="flex-1"
-                data-testid="input-shop-domain"
-              />
-              <span className="flex items-center px-3 bg-muted rounded-md text-sm text-muted-foreground">
-                .myshopify.com
-              </span>
-            </div>
+    <Tile>
+      <h4 className="section-title">Connect Your Store</h4>
+      <p className="section-description">
+        Enter your Shopify store domain to get started
+      </p>
+      <form onSubmit={handleSubmit}>
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-end', marginBottom: '1rem' }}>
+          <div style={{ flex: 1 }}>
+            <TextInput
+              id="shop-domain"
+              labelText="Store Domain"
+              placeholder="your-store"
+              value={shopDomain}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setShopDomain(e.target.value)}
+              data-testid="input-shop-domain"
+            />
           </div>
-          <Button type="submit" disabled={!shopDomain.trim() || isConnecting} className="w-full" data-testid="button-connect-shop">
-            {isConnecting ? (
-              "Connecting..."
-            ) : (
-              <>
-                Connect Store
-                <ArrowRight className="w-4 h-4 ml-2" />
-              </>
-            )}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+          <span style={{
+            display: 'flex',
+            alignItems: 'center',
+            padding: '0 0.75rem',
+            height: '2.5rem',
+            background: 'var(--cds-layer-01)',
+            borderRadius: '4px',
+            fontSize: '0.875rem',
+            color: 'var(--cds-text-secondary)',
+          }}>
+            .myshopify.com
+          </span>
+        </div>
+        <Button
+          type="submit"
+          kind="primary"
+          disabled={!shopDomain.trim() || isConnecting}
+          style={{ width: '100%' }}
+          data-testid="button-connect-shop"
+          renderIcon={() => !isConnecting ? <ArrowRight size={16} /> : null}
+        >
+          {isConnecting ? "Connecting..." : "Connect Store"}
+        </Button>
+      </form>
+    </Tile>
   );
 }

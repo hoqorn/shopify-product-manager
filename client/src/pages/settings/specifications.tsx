@@ -1,15 +1,6 @@
 import { List } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { TextInput, Toggle, Dropdown } from '@carbon/react';
 
 export default function SpecificationsSettings() {
   return (
@@ -21,59 +12,58 @@ export default function SpecificationsSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="format">Display Format</Label>
-            <Select
-              value={data?.format || "table"}
-              onValueChange={(value) => setData({ ...data, format: value })}
-            >
-              <SelectTrigger data-testid="select-format">
-                <SelectValue placeholder="Select format" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="table">Table</SelectItem>
-                <SelectItem value="list">List</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Dropdown
+            id="format"
+            label="Select"
+              titleText="Display Format"
+            items={[
+              { id: "table", label: "Table" },
+              { id: "list", label: "List" },
+            ]}
+            itemToString={(item: { id: string; label: string }) => item ? item.label : ''}
+            selectedItem={
+              [
+                { id: "table", label: "Table" },
+                { id: "list", label: "List" },
+              ].find(i => i.id === (data?.format || "table")) || { id: "table", label: "Table" }
+            }
+            onChange={({ selectedItem }: { selectedItem: { id: string; label: string } }) => {
+              if (selectedItem) setData({ ...data, format: selectedItem.id });
+            }}
+            data-testid="select-format"
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="maxAttributes">Max Attributes</Label>
-            <Input
-              id="maxAttributes"
-              type="number"
-              value={data?.maxAttributes || 20}
-              onChange={(e) => setData({ ...data, maxAttributes: parseInt(e.target.value) || 20 })}
-              data-testid="input-max-attributes"
-            />
-          </div>
+          <TextInput
+            id="maxAttributes"
+            labelText="Max Attributes"
+            type="number"
+            value={String(data?.maxAttributes || 20)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxAttributes: parseInt(e.target.value) || 20 })}
+            data-testid="input-max-attributes"
+          />
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="normalizeAttributeNames">Normalize Attribute Names</Label>
-                <p className="text-sm text-muted-foreground">Standardize attribute name formatting</p>
-              </div>
-              <Switch
-                id="normalizeAttributeNames"
-                checked={data?.normalizeAttributeNames ?? true}
-                onCheckedChange={(checked) => setData({ ...data, normalizeAttributeNames: checked })}
-                data-testid="switch-normalize"
-              />
-            </div>
+            <Toggle
+              id="normalizeAttributeNames"
+              labelText="Normalize Attribute Names"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.normalizeAttributeNames ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, normalizeAttributeNames: checked })}
+              data-testid="switch-normalize"
+            />
+            <p className="text-sm text-secondary">Standardize attribute name formatting</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="enableJsonLdSpecs">Enable JSON-LD Specs</Label>
-                <p className="text-sm text-muted-foreground">Include specifications in structured data</p>
-              </div>
-              <Switch
-                id="enableJsonLdSpecs"
-                checked={data?.enableJsonLdSpecs ?? true}
-                onCheckedChange={(checked) => setData({ ...data, enableJsonLdSpecs: checked })}
-                data-testid="switch-jsonld-specs"
-              />
-            </div>
+            <Toggle
+              id="enableJsonLdSpecs"
+              labelText="Enable JSON-LD Specs"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.enableJsonLdSpecs ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, enableJsonLdSpecs: checked })}
+              data-testid="switch-jsonld-specs"
+            />
+            <p className="text-sm text-secondary">Include specifications in structured data</p>
           </div>
         </div>
       )}

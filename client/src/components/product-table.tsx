@@ -2,33 +2,16 @@ import { useState } from "react";
 import { Package, Edit2, MoreHorizontal, ExternalLink, Search } from "lucide-react";
 import { Link } from "wouter";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Skeleton } from "@/components/ui/skeleton";
+  Button,
+  Tag,
+  Checkbox,
+  Modal,
+  TextInput,
+  OverflowMenu,
+  OverflowMenuItem,
+  SkeletonText,
+  SkeletonPlaceholder,
+} from '@carbon/react';
 import type { Product } from "@shared/schema";
 
 interface ProductTableProps {
@@ -40,10 +23,10 @@ interface ProductTableProps {
   onSelectionChange?: (selectedIds: string[]) => void;
 }
 
-export function ProductTable({ 
-  products, 
-  isLoading, 
-  onUpdateInventory, 
+export function ProductTable({
+  products,
+  isLoading,
+  onUpdateInventory,
   isUpdating,
   selectedProducts = [],
   onSelectionChange
@@ -82,42 +65,39 @@ export function ProductTable({
     }
   };
 
-  const getStatusBadge = (status: string | null) => {
+  const getStatusTag = (status: string | null) => {
     switch (status) {
       case "active":
-        return <Badge className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20">Active</Badge>;
+        return <Tag type="green" size="sm">Active</Tag>;
       case "draft":
-        return <Badge variant="secondary">Draft</Badge>;
+        return <Tag type="warm-gray" size="sm">Draft</Tag>;
       case "archived":
-        return <Badge variant="outline" className="text-muted-foreground">Archived</Badge>;
+        return <Tag type="cool-gray" size="sm">Archived</Tag>;
       default:
-        return <Badge variant="outline">{status}</Badge>;
+        return <Tag type="cool-gray" size="sm">{status}</Tag>;
     }
   };
 
-  const getStockBadge = (quantity: number | null) => {
+  const getStockTag = (quantity: number | null) => {
     const qty = quantity || 0;
     if (qty === 0) {
-      return <Badge variant="destructive">Out of stock</Badge>;
+      return <Tag type="red" size="sm">Out of stock</Tag>;
     }
     if (qty < 10) {
-      return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">Low stock</Badge>;
+      return <Tag type="warm-gray" size="sm">Low stock</Tag>;
     }
-    return <Badge className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20">In stock</Badge>;
+    return <Tag type="green" size="sm">In stock</Tag>;
   };
 
   if (isLoading) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {[...Array(5)].map((_, i) => (
-          <div key={i} className="flex items-center gap-4 p-4 border rounded-md">
-            <Skeleton className="w-12 h-12 rounded-md" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-48" />
-              <Skeleton className="h-3 w-32" />
+          <div key={i} className="skeleton-row" style={{ border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '1rem' }}>
+            <SkeletonPlaceholder style={{ width: 48, height: 48, borderRadius: '4px' }} />
+            <div style={{ flex: 1 }}>
+              <SkeletonText heading={false} lineCount={2} width="50%" />
             </div>
-            <Skeleton className="h-6 w-16" />
-            <Skeleton className="h-6 w-20" />
           </div>
         ))}
       </div>
@@ -126,160 +106,193 @@ export function ProductTable({
 
   if (products.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted mb-4">
-          <Package className="w-8 h-8 text-muted-foreground" />
-        </div>
-        <h3 className="text-lg font-semibold">No products found</h3>
-        <p className="text-muted-foreground mt-1">
-          Connect your Shopify store and sync products to get started.
-        </p>
+      <div className="empty-state">
+        <Package />
+        <h3>No products found</h3>
+        <p>Connect your Shopify store and sync products to get started.</p>
       </div>
     );
   }
 
   return (
     <>
-      <div className="border rounded-md overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-[50px]">
+      <div style={{ border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', overflow: 'hidden' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ background: 'var(--cds-layer-accent-01)', borderBottom: '1px solid var(--cds-border-subtle)' }}>
+              <th style={{ padding: '0.75rem', width: 50, textAlign: 'left' }}>
                 <Checkbox
-                  checked={isSomeSelected ? "indeterminate" : isAllSelected}
-                  onCheckedChange={(checked) => handleSelectAll(checked === true)}
-                  aria-label="Select all products"
+                  id="select-all"
+                  labelText=""
+                  hideLabel
+                  checked={isAllSelected}
+                  indeterminate={isSomeSelected}
+                  onChange={(_: any, { checked }: { checked: boolean }) => handleSelectAll(checked)}
                   data-testid="checkbox-select-all"
                 />
-              </TableHead>
-              <TableHead className="w-[300px]">Product</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Stock</TableHead>
-              <TableHead className="text-right">Inventory</TableHead>
-              <TableHead className="text-right">Price</TableHead>
-              <TableHead className="w-[50px]"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
+              </th>
+              <th style={{ padding: '0.75rem', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600 }}>Product</th>
+              <th style={{ padding: '0.75rem', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600 }}>Status</th>
+              <th style={{ padding: '0.75rem', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600 }}>Stock</th>
+              <th style={{ padding: '0.75rem', textAlign: 'right', fontSize: '0.875rem', fontWeight: 600 }}>Inventory</th>
+              <th style={{ padding: '0.75rem', textAlign: 'right', fontSize: '0.875rem', fontWeight: 600 }}>Price</th>
+              <th style={{ padding: '0.75rem', width: 50 }}></th>
+            </tr>
+          </thead>
+          <tbody>
             {products.map((product) => (
-              <TableRow 
-                key={product.id} 
+              <tr
+                key={product.id}
                 data-testid={`product-row-${product.id}`}
-                className={selectedProducts.includes(product.id) ? "bg-muted/50" : ""}
+                style={{
+                  borderBottom: '1px solid var(--cds-border-subtle)',
+                  background: selectedProducts.includes(product.id) ? 'var(--cds-layer-selected)' : 'transparent',
+                }}
               >
-                <TableCell>
+                <td style={{ padding: '0.75rem' }}>
                   <Checkbox
+                    id={`select-${product.id}`}
+                    labelText=""
+                    hideLabel
                     checked={selectedProducts.includes(product.id)}
-                    onCheckedChange={(checked) => handleSelectProduct(product.id, !!checked)}
-                    aria-label={`Select ${product.title}`}
+                    onChange={(_: any, { checked }: { checked: boolean }) => handleSelectProduct(product.id, checked)}
                     data-testid={`checkbox-product-${product.id}`}
                   />
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="w-10 h-10 rounded-md">
-                      <AvatarImage src={product.imageUrl || undefined} alt={product.title} />
-                      <AvatarFallback className="rounded-md bg-muted">
-                        <Package className="w-4 h-4 text-muted-foreground" />
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="flex flex-col">
+                </td>
+                <td style={{ padding: '0.75rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                    {product.imageUrl ? (
+                      <img
+                        src={product.imageUrl}
+                        alt={product.title}
+                        className="product-thumbnail"
+                      />
+                    ) : (
+                      <div style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: '4px',
+                        background: 'var(--cds-layer-01)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                        <Package size={16} className="text-secondary" />
+                      </div>
+                    )}
+                    <div>
                       <Link href={`/products/${product.id}`}>
-                        <span 
-                          className="font-medium hover:underline cursor-pointer"
+                        <span
+                          className="font-medium"
+                          style={{ cursor: 'pointer' }}
                           data-testid={`link-product-${product.id}`}
                         >
                           {product.title}
                         </span>
                       </Link>
-                      <span className="text-xs text-muted-foreground">
+                      <div className="text-xs text-secondary">
                         {product.vendor || "No vendor"} · SKU: {product.sku || "N/A"}
-                      </span>
+                      </div>
                     </div>
                   </div>
-                </TableCell>
-                <TableCell>{getStatusBadge(product.status)}</TableCell>
-                <TableCell>{getStockBadge(product.inventoryQuantity)}</TableCell>
-                <TableCell className="text-right font-medium">
+                </td>
+                <td style={{ padding: '0.75rem' }}>{getStatusTag(product.status)}</td>
+                <td style={{ padding: '0.75rem' }}>{getStockTag(product.inventoryQuantity)}</td>
+                <td style={{ padding: '0.75rem', textAlign: 'right', fontWeight: 500 }}>
                   {product.inventoryQuantity ?? 0}
-                </TableCell>
-                <TableCell className="text-right">
+                </td>
+                <td style={{ padding: '0.75rem', textAlign: 'right' }}>
                   ${Number(product.price || 0).toFixed(2)}
-                </TableCell>
-                <TableCell>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" data-testid={`product-actions-${product.id}`}>
-                        <MoreHorizontal className="w-4 h-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem asChild>
-                        <Link href={`/products/${product.id}`} data-testid="view-seo">
-                          <Search className="w-4 h-4 mr-2" />
+                </td>
+                <td style={{ padding: '0.75rem' }}>
+                  <OverflowMenu
+                    data-testid={`product-actions-${product.id}`}
+                    flipped
+                    size="sm"
+                  >
+                    <OverflowMenuItem
+                      itemText={
+                        <Link href={`/products/${product.id}`} data-testid="view-seo" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'inherit', textDecoration: 'none' }}>
+                          <Search size={16} />
                           View SEO Details
                         </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleOpenEdit(product)} data-testid="edit-inventory">
-                        <Edit2 className="w-4 h-4 mr-2" />
-                        Edit Inventory
-                      </DropdownMenuItem>
-                      <DropdownMenuItem data-testid="view-shopify">
-                        <ExternalLink className="w-4 h-4 mr-2" />
-                        View in Shopify
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
+                      }
+                    />
+                    <OverflowMenuItem
+                      itemText="Edit Inventory"
+                      data-testid="edit-inventory"
+                      onClick={() => handleOpenEdit(product)}
+                    />
+                    <OverflowMenuItem
+                      itemText="View in Shopify"
+                      data-testid="view-shopify"
+                    />
+                  </OverflowMenu>
+                </td>
+              </tr>
             ))}
-          </TableBody>
-        </Table>
+          </tbody>
+        </table>
       </div>
 
-      <Dialog open={!!editingProduct} onOpenChange={() => setEditingProduct(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Update Inventory</DialogTitle>
-          </DialogHeader>
-          <div className="py-4">
-            <div className="flex items-center gap-3 mb-4 p-3 bg-muted rounded-md">
-              <Avatar className="w-12 h-12 rounded-md">
-                <AvatarImage src={editingProduct?.imageUrl || undefined} alt={editingProduct?.title} />
-                <AvatarFallback className="rounded-md">
-                  <Package className="w-5 h-5" />
-                </AvatarFallback>
-              </Avatar>
-              <div>
-                <p className="font-medium">{editingProduct?.title}</p>
-                <p className="text-sm text-muted-foreground">
-                  Current stock: {editingProduct?.inventoryQuantity ?? 0}
-                </p>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="quantity">New Quantity</Label>
-              <Input
-                id="quantity"
-                type="number"
-                min="0"
-                value={newQuantity}
-                onChange={(e) => setNewQuantity(e.target.value)}
-                placeholder="Enter new quantity"
-                data-testid="input-quantity"
+      <Modal
+        open={!!editingProduct}
+        onRequestClose={() => setEditingProduct(null)}
+        onRequestSubmit={handleSaveInventory}
+        modalHeading="Update Inventory"
+        primaryButtonText={isUpdating ? "Saving..." : "Save Changes"}
+        secondaryButtonText="Cancel"
+        primaryButtonDisabled={isUpdating}
+        data-testid="modal-edit-inventory"
+      >
+        <div style={{ marginBottom: '1rem' }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            padding: '0.75rem',
+            background: 'var(--cds-layer-01)',
+            borderRadius: '4px',
+            marginBottom: '1rem',
+          }}>
+            {editingProduct?.imageUrl ? (
+              <img
+                src={editingProduct.imageUrl}
+                alt={editingProduct?.title}
+                style={{ width: 48, height: 48, borderRadius: '4px', objectFit: 'cover' }}
               />
+            ) : (
+              <div style={{
+                width: 48,
+                height: 48,
+                borderRadius: '4px',
+                background: 'var(--cds-layer-02)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Package size={20} />
+              </div>
+            )}
+            <div>
+              <p className="font-medium">{editingProduct?.title}</p>
+              <p className="text-sm text-secondary">
+                Current stock: {editingProduct?.inventoryQuantity ?? 0}
+              </p>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditingProduct(null)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSaveInventory} disabled={isUpdating} data-testid="button-save-inventory">
-              {isUpdating ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <TextInput
+            id="quantity"
+            labelText="New Quantity"
+            type="number"
+            min={0}
+            value={newQuantity}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewQuantity(e.target.value)}
+            placeholder="Enter new quantity"
+            data-testid="input-quantity"
+          />
+        </div>
+      </Modal>
     </>
   );
 }

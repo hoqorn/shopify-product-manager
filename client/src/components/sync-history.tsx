@@ -1,7 +1,6 @@
 import { CheckCircle2, XCircle, Clock, RefreshCw } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Tile, Tag } from '@carbon/react';
+import { SkeletonText, SkeletonPlaceholder } from '@carbon/react';
 import type { SyncLog } from "@shared/schema";
 
 interface SyncHistoryProps {
@@ -13,26 +12,26 @@ export function SyncHistory({ logs, isLoading }: SyncHistoryProps) {
   const getStatusIcon = (status: string) => {
     switch (status) {
       case "success":
-        return <CheckCircle2 className="w-4 h-4 text-green-500" />;
+        return <CheckCircle2 size={16} style={{ color: 'var(--cds-support-success)' }} />;
       case "failed":
-        return <XCircle className="w-4 h-4 text-red-500" />;
+        return <XCircle size={16} style={{ color: 'var(--cds-support-error)' }} />;
       case "pending":
-        return <Clock className="w-4 h-4 text-amber-500" />;
+        return <Clock size={16} style={{ color: 'var(--cds-support-warning)' }} />;
       default:
-        return <RefreshCw className="w-4 h-4 text-muted-foreground" />;
+        return <RefreshCw size={16} className="text-secondary" />;
     }
   };
 
-  const getStatusBadge = (status: string) => {
+  const getStatusTag = (status: string) => {
     switch (status) {
       case "success":
-        return <Badge className="bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/20">Success</Badge>;
+        return <Tag type="green" size="sm">Success</Tag>;
       case "failed":
-        return <Badge variant="destructive">Failed</Badge>;
+        return <Tag type="red" size="sm">Failed</Tag>;
       case "pending":
-        return <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20">Pending</Badge>;
+        return <Tag type="warm-gray" size="sm">Pending</Tag>;
       default:
-        return <Badge variant="secondary">{status}</Badge>;
+        return <Tag type="warm-gray" size="sm">{status}</Tag>;
     }
   };
 
@@ -48,78 +47,79 @@ export function SyncHistory({ logs, isLoading }: SyncHistoryProps) {
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Sync History</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="flex items-center gap-4">
-                <Skeleton className="w-8 h-8 rounded-full" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-48" />
-                </div>
-                <Skeleton className="h-6 w-16" />
+      <Tile>
+        <h4 className="section-title">Sync History</h4>
+        <div className="space-y-4">
+          {[...Array(3)].map((_, i) => (
+            <div key={i} className="skeleton-row">
+              <SkeletonPlaceholder style={{ width: 32, height: 32, borderRadius: '50%' }} />
+              <div style={{ flex: 1 }}>
+                <SkeletonText heading={false} lineCount={2} width="60%" />
               </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+            </div>
+          ))}
+        </div>
+      </Tile>
     );
   }
 
   if (logs.length === 0) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Sync History</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <div className="flex items-center justify-center w-12 h-12 rounded-full bg-muted mb-3">
-              <RefreshCw className="w-5 h-5 text-muted-foreground" />
-            </div>
-            <p className="text-sm text-muted-foreground">No sync history yet</p>
-          </div>
-        </CardContent>
-      </Card>
+      <Tile>
+        <h4 className="section-title">Sync History</h4>
+        <div className="empty-state">
+          <RefreshCw />
+          <p className="text-secondary">No sync history yet</p>
+        </div>
+      </Tile>
     );
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Sync History</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="space-y-4">
-          {logs.map((log) => (
-            <div
-              key={log.id}
-              className="flex items-start gap-4 p-3 rounded-md bg-muted/50"
-              data-testid={`sync-log-${log.id}`}
-            >
-              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-background">
-                {getStatusIcon(log.status)}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-medium capitalize">{log.syncType.replace("_", " ")}</span>
-                  {getStatusBadge(log.status)}
-                </div>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {log.message || `${log.productsAffected || 0} products affected`}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {formatDate(log.createdAt)}
-                </p>
-              </div>
+    <Tile>
+      <h4 className="section-title">Sync History</h4>
+      <div className="space-y-4">
+        {logs.map((log) => (
+          <div
+            key={log.id}
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '1rem',
+              padding: '0.75rem',
+              borderRadius: '4px',
+              background: 'var(--cds-layer-01)',
+            }}
+            data-testid={`sync-log-${log.id}`}
+          >
+            <div style={{
+              width: 32,
+              height: 32,
+              borderRadius: '50%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: 'var(--cds-background)',
+            }}>
+              {getStatusIcon(log.status)}
             </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                <span className="font-medium" style={{ textTransform: 'capitalize' }}>
+                  {log.syncType.replace("_", " ")}
+                </span>
+                {getStatusTag(log.status)}
+              </div>
+              <p className="text-sm text-secondary mt-1">
+                {log.message || `${log.productsAffected || 0} products affected`}
+              </p>
+              <p className="text-xs text-secondary mt-1">
+                {formatDate(log.createdAt)}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Tile>
   );
 }

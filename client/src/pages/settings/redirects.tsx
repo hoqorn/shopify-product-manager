@@ -1,7 +1,6 @@
 import { ArrowRightLeft } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Toggle } from '@carbon/react';
 
 export default function RedirectsSettings() {
   return (
@@ -14,31 +13,27 @@ export default function RedirectsSettings() {
       {(data, setData) => (
         <div className="space-y-6">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="enableRedirectManager">Enable Redirect Manager</Label>
-                <p className="text-sm text-muted-foreground">Allow managing URL redirects</p>
-              </div>
-              <Switch
-                id="enableRedirectManager"
-                checked={data?.enableRedirectManager ?? true}
-                onCheckedChange={(checked) => setData({ ...data, enableRedirectManager: checked })}
-                data-testid="switch-enable-redirects"
-              />
-            </div>
+            <Toggle
+              id="enableRedirectManager"
+              labelText="Enable Redirect Manager"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.enableRedirectManager ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, enableRedirectManager: checked })}
+              data-testid="switch-enable-redirects"
+            />
+            <p className="text-sm text-secondary">Allow managing URL redirects</p>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <Label htmlFor="allowBulkUpload">Allow Bulk Upload</Label>
-                <p className="text-sm text-muted-foreground">Enable CSV import for redirects</p>
-              </div>
-              <Switch
-                id="allowBulkUpload"
-                checked={data?.allowBulkUpload ?? true}
-                onCheckedChange={(checked) => setData({ ...data, allowBulkUpload: checked })}
-                data-testid="switch-bulk-upload"
-              />
-            </div>
+            <Toggle
+              id="allowBulkUpload"
+              labelText="Allow Bulk Upload"
+              labelA="Off"
+              labelB="On"
+              toggled={data?.allowBulkUpload ?? true}
+              onToggle={(checked: boolean) => setData({ ...data, allowBulkUpload: checked })}
+              data-testid="switch-bulk-upload"
+            />
+            <p className="text-sm text-secondary">Enable CSV import for redirects</p>
           </div>
         </div>
       )}

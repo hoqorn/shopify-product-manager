@@ -1,9 +1,8 @@
 import { ReactNode, useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { ArrowLeft, RotateCcw, Save, Loader2 } from "lucide-react";
+import { ArrowLeft, RotateCcw, Save } from "lucide-react";
 import { Link } from "wouter";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Tile, Button, InlineLoading } from '@carbon/react';
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { SettingsSection } from "@shared/settings-defaults";
@@ -71,39 +70,36 @@ export function SettingsPageLayout({
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+      <div className="loading-spinner">
+        <InlineLoading description="Loading settings..." />
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link href="/settings">
-          <Button variant="ghost" size="icon" data-testid="button-back-settings">
-            <ArrowLeft className="w-4 h-4" />
-          </Button>
-        </Link>
-        <div className="flex-1">
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-            {icon}
-            {title}
-          </h1>
-          <p className="text-muted-foreground">{description}</p>
+      <div className="flex-between">
+        <div className="flex-gap-lg">
+          <Link href="/settings">
+            <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <ArrowLeft size={16} />} iconDescription="Back to settings" data-testid="button-back-settings" />
+          </Link>
+          <div>
+            <h1 style={{ fontSize: '1.5rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              {icon}
+              {title}
+            </h1>
+            <p className="text-secondary">{description}</p>
+          </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex-gap">
           <Button
-            variant="outline"
+            kind="secondary"
+            size="sm"
             onClick={handleReset}
             disabled={resetMutation.isPending}
+            renderIcon={() => resetMutation.isPending ? <InlineLoading /> : <RotateCcw size={16} />}
             data-testid="button-reset-defaults"
           >
-            {resetMutation.isPending ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <RotateCcw className="w-4 h-4 mr-2" />
-            )}
             Reset to Defaults
           </Button>
         </div>
@@ -130,7 +126,6 @@ interface SettingsFormProps {
 function SettingsForm({ data, onSave, isSaving, children }: SettingsFormProps) {
   const [formData, setFormData] = useState(data);
 
-  // Update formData when data changes (e.g., after reset)
   useEffect(() => {
     setFormData(data);
   }, [data]);
@@ -142,18 +137,19 @@ function SettingsForm({ data, onSave, isSaving, children }: SettingsFormProps) {
 
   return (
     <form onSubmit={handleSubmit}>
-      <Card>
-        <CardContent className="pt-6 space-y-6">
+      <Tile>
+        <div className="space-y-6" style={{ paddingTop: '0.5rem' }}>
           {children(formData, setFormData)}
-        </CardContent>
-      </Card>
-      <div className="flex justify-end mt-4">
-        <Button type="submit" disabled={isSaving} data-testid="button-save-settings">
-          {isSaving ? (
-            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-          ) : (
-            <Save className="w-4 h-4 mr-2" />
-          )}
+        </div>
+      </Tile>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
+        <Button
+          type="submit"
+          kind="primary"
+          disabled={isSaving}
+          renderIcon={() => isSaving ? <InlineLoading /> : <Save size={16} />}
+          data-testid="button-save-settings"
+        >
           Save Changes
         </Button>
       </div>

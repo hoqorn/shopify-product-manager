@@ -1,16 +1,10 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Input } from "@/components/ui/input";
+import { Tile, Button, Tag, ProgressBar, SkeletonPlaceholder } from "@carbon/react";
+import { TextInput, Select, SelectItem, Checkbox } from "@carbon/react";
 import { useToast } from "@/hooks/use-toast";
 import { Search, AlertTriangle, AlertCircle, Info, RefreshCw, CheckCircle, Filter, Wand2, Loader2, Square, CheckSquare } from "lucide-react";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Progress } from "@/components/ui/progress";
 import type { SeoIssue, SeoAudit, Shop } from "@shared/schema";
 
 interface AppliedFix {
@@ -48,7 +42,6 @@ export default function SeoAuditPage() {
   const [selectedIssueIds, setSelectedIssueIds] = useState<Set<string>>(new Set());
   const logContainerRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll log to bottom
   useEffect(() => {
     if (logContainerRef.current) {
       logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
@@ -62,7 +55,6 @@ export default function SeoAuditPage() {
   const pollingRef = useRef<NodeJS.Timeout | null>(null);
   const lastLogIndexRef = useRef(0);
 
-  // Cleanup polling on unmount
   useEffect(() => {
     return () => {
       if (pollingRef.current) {
@@ -78,7 +70,6 @@ export default function SeoAuditPage() {
       
       const data = await response.json();
       
-      // Update progress state
       setBulkFixProgress({
         current: data.current,
         total: data.total,
@@ -87,7 +78,6 @@ export default function SeoAuditPage() {
         totalBatches: data.totalBatches,
       });
 
-      // Add new log entries
       if (data.logs && data.logs.length > 0) {
         for (const log of data.logs) {
           addLogEntry(log.message, log.type);
@@ -95,12 +85,10 @@ export default function SeoAuditPage() {
         lastLogIndexRef.current = data.lastLogIndex;
       }
 
-      // Update applied fixes
       if (data.appliedFixes && data.appliedFixes.length > 0) {
         setAppliedFixes(data.appliedFixes);
       }
 
-      // Check if complete or error
       if (data.status === "complete") {
         if (pollingRef.current) {
           clearInterval(pollingRef.current);
@@ -173,13 +161,11 @@ export default function SeoAuditPage() {
         addLogEntry("Connected! Waiting for first product...", "info");
       }
       
-      // Start polling for progress every 500ms
       if (pollingRef.current) {
         clearInterval(pollingRef.current);
       }
       pollingRef.current = setInterval(pollProgress, 500);
       
-      // Also poll immediately
       pollProgress();
       
     } catch (error) {
@@ -263,8 +249,8 @@ export default function SeoAuditPage() {
   if (shopLoading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full" />
+        <SkeletonPlaceholder style={{ width: '12rem', height: '2rem' }} />
+        <SkeletonPlaceholder style={{ width: '100%', height: '8rem' }} />
       </div>
     );
   }
@@ -273,18 +259,18 @@ export default function SeoAuditPage() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-2xl font-bold">SEO Audit</h1>
-          <p className="text-muted-foreground">Analyze your products for SEO issues</p>
+          <h1 style={{ fontSize: '1.5rem', fontWeight: 600 }}>SEO Audit</h1>
+          <p className="text-secondary">Analyze your products for SEO issues</p>
         </div>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <Search className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium mb-2">No Store Connected</h3>
-            <p className="text-muted-foreground">
+        <Tile>
+          <div className="empty-state">
+            <Search />
+            <h3>No Store Connected</h3>
+            <p>
               Connect your Shopify store to run SEO audits on your products.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </Tile>
       </div>
     );
   }
@@ -349,26 +335,26 @@ export default function SeoAuditPage() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4 text-destructive" />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4 text-yellow-500" />;
+        return <AlertCircle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} />;
       case "info":
-        return <Info className="w-4 h-4 text-blue-500" />;
+        return <Info className="w-4 h-4" style={{ color: 'var(--cds-support-info)' }} />;
       default:
         return null;
     }
   };
 
-  const getSeverityBadge = (severity: string) => {
+  const getSeverityTag = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <Badge variant="destructive">Critical</Badge>;
+        return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Badge className="bg-yellow-500 hover:bg-yellow-600">Warning</Badge>;
+        return <Tag type="warm-gray" size="sm">Warning</Tag>;
       case "info":
-        return <Badge variant="secondary">Info</Badge>;
+        return <Tag type="blue" size="sm">Info</Tag>;
       default:
-        return <Badge variant="outline">{severity}</Badge>;
+        return <Tag type="warm-gray" size="sm">{severity}</Tag>;
     }
   };
 
@@ -381,110 +367,104 @@ export default function SeoAuditPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="page-header">
         <div>
-          <h1 className="text-2xl font-bold">SEO Audit</h1>
-          <p className="text-muted-foreground">
+          <h1>SEO Audit</h1>
+          <p className="text-secondary">
             Analyze your products for SEO issues and recommendations
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex-gap">
           <Button
+            kind="secondary"
             onClick={() => runBulkFix()}
             disabled={bulkFixing || !filteredIssues?.length}
-            variant="outline"
             data-testid="button-bulk-fix"
+            renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
           >
-            {bulkFixing ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Wand2 className="w-4 h-4 mr-2" />
-            )}
             {bulkFixing ? "Generating..." : "AI Bulk Fix"}
           </Button>
           {bulkFixing && (
             <Button
+              kind="danger"
               onClick={stopBulkFix}
-              variant="destructive"
               data-testid="button-stop-bulk-fix"
+              renderIcon={() => <Square className="w-4 h-4" />}
             >
-              <Square className="w-4 h-4 mr-2" />
               Stop
             </Button>
           )}
           <Button
+            kind="primary"
             onClick={() => runAuditMutation.mutate()}
             disabled={runAuditMutation.isPending}
             data-testid="button-run-audit"
+            renderIcon={() => <RefreshCw className={`w-4 h-4 ${runAuditMutation.isPending ? "animate-spin" : ""}`} />}
           >
-            <RefreshCw
-              className={`w-4 h-4 mr-2 ${runAuditMutation.isPending ? "animate-spin" : ""}`}
-            />
             {runAuditMutation.isPending ? "Running Audit..." : "Run Audit"}
           </Button>
         </div>
       </div>
 
       {audit && (
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Products Analyzed</CardDescription>
-              <CardTitle className="text-2xl">{liveStats.totalProducts}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Critical Issues</CardDescription>
-              <CardTitle className="text-2xl text-destructive">
+        <div className="stats-grid">
+          <Tile className="stat-tile">
+            <div>
+              <div className="stat-label">Products Analyzed</div>
+              <div className="stat-value">{liveStats.totalProducts}</div>
+            </div>
+          </Tile>
+          <Tile className="stat-tile">
+            <div>
+              <div className="stat-label">Critical Issues</div>
+              <div className="stat-value" style={{ color: 'var(--cds-support-error)' }}>
                 {liveStats.criticalCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Warnings</CardDescription>
-              <CardTitle className="text-2xl text-yellow-500">
+              </div>
+            </div>
+          </Tile>
+          <Tile className="stat-tile">
+            <div>
+              <div className="stat-label">Warnings</div>
+              <div className="stat-value" style={{ color: 'var(--cds-support-warning)' }}>
                 {liveStats.warningCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Info</CardDescription>
-              <CardTitle className="text-2xl text-blue-500">
+              </div>
+            </div>
+          </Tile>
+          <Tile className="stat-tile">
+            <div>
+              <div className="stat-label">Info</div>
+              <div className="stat-value" style={{ color: 'var(--cds-support-info)' }}>
                 {liveStats.infoCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+              </div>
+            </div>
+          </Tile>
         </div>
       )}
 
       {showFixes && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Wand2 className="w-5 h-5" />
-              AI Bulk Fix Progress
-            </CardTitle>
-            <CardDescription>
-              {bulkFixing
-                ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
-                : `${appliedFixes.length} products fixed and saved to Shopify!`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Progress bar */}
-            <div className="space-y-2">
-              <Progress
+        <Tile>
+          <div className="flex-gap mb-2">
+            <Wand2 className="w-5 h-5" />
+            <h4 className="font-semibold">AI Bulk Fix Progress</h4>
+          </div>
+          <p className="text-secondary text-sm mb-4">
+            {bulkFixing
+              ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
+              : `${appliedFixes.length} products fixed and saved to Shopify!`}
+          </p>
+          <div className="space-y-4">
+            <div>
+              <ProgressBar
+                label="Bulk fix progress"
                 value={
                   bulkFixProgress.total > 0
                     ? (bulkFixProgress.current / bulkFixProgress.total) * 100
                     : 0
                 }
-                className="h-2"
+                max={100}
+                hideLabel
               />
-              <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="flex-between text-xs text-secondary mt-1">
                 <span>{bulkFixProgress.current} / {bulkFixProgress.total} products</span>
                 {bulkFixProgress.totalBatches > 0 && (
                   <span>Batch {bulkFixProgress.batch} of {bulkFixProgress.totalBatches}</span>
@@ -492,30 +472,24 @@ export default function SeoAuditPage() {
               </div>
             </div>
 
-            {/* Real-time progress log */}
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Progress Log</h4>
+            <div>
+              <h4 className="text-sm font-medium mb-2">Progress Log</h4>
               <div 
                 ref={logContainerRef}
-                className="bg-muted/50 rounded-lg p-3 h-[300px] overflow-y-auto font-mono text-xs space-y-1"
+                className="progress-log"
                 data-testid="progress-log"
               >
                 {progressLog.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
+                  <p className="text-secondary text-center" style={{ paddingTop: '2rem', paddingBottom: '2rem' }}>
                     {bulkFixing ? "Starting..." : "Click 'AI Bulk Fix' to begin"}
                   </p>
                 ) : (
                   progressLog.map((entry, index) => (
                     <div 
                       key={index} 
-                      className={`py-0.5 ${
-                        entry.type === "success" ? "text-green-600 dark:text-green-400" :
-                        entry.type === "error" ? "text-red-600 dark:text-red-400" :
-                        entry.type === "batch" ? "text-primary font-medium" :
-                        "text-muted-foreground"
-                      }`}
+                      className={`progress-log-entry ${entry.type}`}
                     >
-                      <span className="opacity-50 mr-2">
+                      <span style={{ opacity: 0.5, marginRight: '0.5rem' }}>
                         {entry.timestamp.toLocaleTimeString()}
                       </span>
                       {entry.message}
@@ -525,218 +499,221 @@ export default function SeoAuditPage() {
               </div>
             </div>
 
-            {/* Summary of applied fixes */}
             {appliedFixes.length > 0 && !bulkFixing && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-green-600" />
+              <div>
+                <h4 className="text-sm font-medium flex-gap mb-2">
+                  <CheckCircle className="w-4 h-4" style={{ color: 'var(--cds-support-success)' }} />
                   Fixed Products ({appliedFixes.length})
                 </h4>
-                <div className="grid gap-2 max-h-[200px] overflow-y-auto">
+                <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
                   {appliedFixes.slice(0, 20).map((fix, index) => (
                     <div
                       key={index}
-                      className="p-2 border rounded text-xs flex items-center justify-between gap-2"
+                      className="flex-between"
+                      style={{ padding: '0.5rem', borderBottom: '1px solid var(--cds-border-subtle)' }}
                       data-testid={`applied-fix-${index}`}
                     >
-                      <span className="font-medium truncate">{fix.product}</span>
-                      <div className="flex gap-1 shrink-0">
-                        <Badge variant="outline" className="text-[10px]">Title</Badge>
-                        <Badge variant="outline" className="text-[10px]">Handle</Badge>
-                        <Badge variant="outline" className="text-[10px]">Alt</Badge>
+                      <span className="font-medium truncate text-xs">{fix.product}</span>
+                      <div className="flex-gap">
+                        <Tag type="warm-gray" size="sm">Title</Tag>
+                        <Tag type="warm-gray" size="sm">Handle</Tag>
+                        <Tag type="warm-gray" size="sm">Alt</Tag>
                         {fix.fixes.imageFilename && (
-                          <Badge variant="outline" className="text-[10px]">File</Badge>
+                          <Tag type="warm-gray" size="sm">File</Tag>
                         )}
                       </div>
                     </div>
                   ))}
                   {appliedFixes.length > 20 && (
-                    <p className="text-muted-foreground text-center text-xs py-1">
+                    <p className="text-secondary text-center text-xs" style={{ padding: '0.25rem' }}>
                       +{appliedFixes.length - 20} more products fixed
                     </p>
                   )}
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Tile>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Filter className="w-5 h-5" />
-            Filter Issues
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-4">
-            <div className="flex-1 min-w-[200px]">
-              <Input
-                placeholder="Search issues..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                data-testid="input-search-issues"
-              />
-            </div>
-            <Select value={severityFilter} onValueChange={setSeverityFilter}>
-              <SelectTrigger className="w-[150px]" data-testid="select-severity">
-                <SelectValue placeholder="Severity" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Severities</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-                <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="info">Info</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="w-[180px]" data-testid="select-type">
-                <SelectValue placeholder="Issue Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                {issueTypes.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {formatIssueType(type)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      <Tile>
+        <div className="flex-gap mb-3">
+          <Filter className="w-5 h-5" />
+          <h4 className="font-semibold">Filter Issues</h4>
+        </div>
+        <div className="flex-gap-lg" style={{ flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: '200px' }}>
+            <TextInput
+              id="search-issues"
+              labelText=""
+              placeholder="Search issues..."
+              value={searchTerm}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
+              data-testid="input-search-issues"
+            />
           </div>
-        </CardContent>
-      </Card>
+          <Select
+            id="severity-filter"
+            labelText=""
+            value={severityFilter}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setSeverityFilter(e.target.value)}
+            data-testid="select-severity"
+            style={{ minWidth: '150px' }}
+          >
+            <SelectItem value="all" text="All Severities" />
+            <SelectItem value="critical" text="Critical" />
+            <SelectItem value="warning" text="Warning" />
+            <SelectItem value="info" text="Info" />
+          </Select>
+          <Select
+            id="type-filter"
+            labelText=""
+            value={typeFilter}
+            onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setTypeFilter(e.target.value)}
+            data-testid="select-type"
+            style={{ minWidth: '180px' }}
+          >
+            <SelectItem value="all" text="All Types" />
+            {issueTypes.map((type) => (
+              <SelectItem key={type} value={type} text={formatIssueType(type)} />
+            ))}
+          </Select>
+        </div>
+      </Tile>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <CardTitle>
-                Issues Found ({filteredIssues?.length || 0})
-              </CardTitle>
-              <CardDescription>
-                {selectedIssueIds.size > 0
-                  ? `${selectedIssueIds.size} issue${selectedIssueIds.size !== 1 ? 's' : ''} selected (${selectedProductIds.length} product${selectedProductIds.length !== 1 ? 's' : ''})`
-                  : "Select issues to fix or resolve them in bulk"}
-              </CardDescription>
-            </div>
-            {selectedIssueIds.size > 0 && (
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleResolveSelected}
-                  disabled={resolveIssueMutation.isPending}
-                  data-testid="button-resolve-selected"
-                >
-                  <CheckCircle className="w-4 h-4 mr-1" />
-                  Resolve Selected
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleFixSelected}
-                  disabled={bulkFixing}
-                  data-testid="button-fix-selected"
-                >
-                  <Wand2 className="w-4 h-4 mr-1" />
-                  Fix Selected ({selectedProductIds.length})
-                </Button>
-              </div>
-            )}
+      <Tile>
+        <div className="flex-between mb-3">
+          <div>
+            <h4 className="font-semibold">
+              Issues Found ({filteredIssues?.length || 0})
+            </h4>
+            <p className="text-secondary text-sm mt-1">
+              {selectedIssueIds.size > 0
+                ? `${selectedIssueIds.size} issue${selectedIssueIds.size !== 1 ? 's' : ''} selected (${selectedProductIds.length} product${selectedProductIds.length !== 1 ? 's' : ''})`
+                : "Select issues to fix or resolve them in bulk"}
+            </p>
           </div>
-        </CardHeader>
-        <CardContent>
-          {issuesLoading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-24 w-full" />
-              ))}
-            </div>
-          ) : filteredIssues && filteredIssues.length > 0 ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 pb-2 border-b">
-                <Checkbox
-                  checked={filteredIssues.length > 0 && selectedIssueIds.size === filteredIssues.length}
-                  onCheckedChange={toggleSelectAll}
-                  data-testid="checkbox-select-all"
-                />
-                <span className="text-sm text-muted-foreground">
-                  Select All ({filteredIssues.length})
-                </span>
-              </div>
-              {filteredIssues.map((issue) => (
-                <div
-                  key={issue.id}
-                  className={`p-4 border rounded-md hover-elevate ${selectedIssueIds.has(issue.id) ? "border-primary bg-primary/5" : ""}`}
-                  data-testid={`issue-${issue.id}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <Checkbox
-                        checked={selectedIssueIds.has(issue.id)}
-                        onCheckedChange={() => toggleIssueSelection(issue.id)}
-                        className="mt-1"
-                        data-testid={`checkbox-issue-${issue.id}`}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          {getSeverityIcon(issue.severity)}
-                          <span className="font-medium truncate">
-                            {issue.resourceTitle || "Unknown Product"}
-                          </span>
-                          {getSeverityBadge(issue.severity)}
-                          <Badge variant="outline">
-                            {formatIssueType(issue.issueType)}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-2">
-                          {issue.message}
-                        </p>
-                        {issue.currentValue && (
-                          <div className="text-xs bg-muted p-2 rounded-md mb-2 overflow-hidden">
-                            <span className="font-medium">Current: </span>
-                            <span className="break-all">{issue.currentValue}</span>
-                          </div>
-                        )}
-                        {issue.recommendation && (
-                          <div className="text-xs text-primary">
-                            <span className="font-medium">Recommendation: </span>
-                            {issue.recommendation}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => resolveIssueMutation.mutate(issue.id)}
-                      disabled={resolveIssueMutation.isPending}
-                      data-testid={`button-resolve-${issue.id}`}
-                    >
-                      <CheckCircle className="w-4 h-4 mr-1" />
-                      Resolve
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <CheckCircle className="w-12 h-12 mx-auto text-primary mb-4" />
-              <h3 className="text-lg font-medium mb-2">
-                {issues?.length === 0
-                  ? "No Issues Found"
-                  : "No Matching Issues"}
-              </h3>
-              <p className="text-muted-foreground">
-                {issues?.length === 0
-                  ? "Run an audit to check your products for SEO issues."
-                  : "Try adjusting your filters to see more issues."}
-              </p>
+          {selectedIssueIds.size > 0 && (
+            <div className="flex-gap">
+              <Button
+                size="sm"
+                kind="secondary"
+                onClick={handleResolveSelected}
+                disabled={resolveIssueMutation.isPending}
+                data-testid="button-resolve-selected"
+                renderIcon={() => <CheckCircle className="w-4 h-4" />}
+              >
+                Resolve Selected
+              </Button>
+              <Button
+                size="sm"
+                kind="primary"
+                onClick={handleFixSelected}
+                disabled={bulkFixing}
+                data-testid="button-fix-selected"
+                renderIcon={() => <Wand2 className="w-4 h-4" />}
+              >
+                Fix Selected ({selectedProductIds.length})
+              </Button>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+
+        {issuesLoading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <SkeletonPlaceholder key={i} style={{ width: '100%', height: '6rem' }} />
+            ))}
+          </div>
+        ) : filteredIssues && filteredIssues.length > 0 ? (
+          <div className="space-y-4">
+            <div className="flex-gap" style={{ paddingBottom: '0.5rem', borderBottom: '1px solid var(--cds-border-subtle)' }}>
+              <Checkbox
+                id="select-all"
+                labelText={`Select All (${filteredIssues.length})`}
+                checked={filteredIssues.length > 0 && selectedIssueIds.size === filteredIssues.length}
+                onChange={() => toggleSelectAll()}
+                data-testid="checkbox-select-all"
+              />
+            </div>
+            {filteredIssues.map((issue) => (
+              <div
+                key={issue.id}
+                style={{
+                  padding: '1rem',
+                  border: `1px solid ${selectedIssueIds.has(issue.id) ? 'var(--cds-interactive)' : 'var(--cds-border-subtle)'}`,
+                  borderRadius: '4px',
+                  background: selectedIssueIds.has(issue.id) ? 'var(--cds-layer-selected)' : 'transparent',
+                }}
+                data-testid={`issue-${issue.id}`}
+              >
+                <div className="flex-between">
+                  <div className="flex-gap" style={{ alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                    <Checkbox
+                      id={`issue-${issue.id}`}
+                      labelText=""
+                      checked={selectedIssueIds.has(issue.id)}
+                      onChange={() => toggleIssueSelection(issue.id)}
+                      data-testid={`checkbox-issue-${issue.id}`}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="flex-gap mb-2" style={{ flexWrap: 'wrap' }}>
+                        {getSeverityIcon(issue.severity)}
+                        <span className="font-medium truncate">
+                          {issue.resourceTitle || "Unknown Product"}
+                        </span>
+                        {getSeverityTag(issue.severity)}
+                        <Tag type="warm-gray" size="sm">
+                          {formatIssueType(issue.issueType)}
+                        </Tag>
+                      </div>
+                      <p className="text-sm text-secondary mb-2">
+                        {issue.message}
+                      </p>
+                      {issue.currentValue && (
+                        <div className="text-xs mb-2" style={{ background: 'var(--cds-layer-01)', padding: '0.5rem', borderRadius: '4px', overflow: 'hidden' }}>
+                          <span className="font-medium">Current: </span>
+                          <span style={{ wordBreak: 'break-all' }}>{issue.currentValue}</span>
+                        </div>
+                      )}
+                      {issue.recommendation && (
+                        <div className="text-xs" style={{ color: 'var(--cds-interactive)' }}>
+                          <span className="font-medium">Recommendation: </span>
+                          {issue.recommendation}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    kind="ghost"
+                    onClick={() => resolveIssueMutation.mutate(issue.id)}
+                    disabled={resolveIssueMutation.isPending}
+                    data-testid={`button-resolve-${issue.id}`}
+                    renderIcon={() => <CheckCircle className="w-4 h-4" />}
+                  >
+                    Resolve
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <CheckCircle style={{ color: 'var(--cds-interactive)' }} />
+            <h3>
+              {issues?.length === 0
+                ? "No Issues Found"
+                : "No Matching Issues"}
+            </h3>
+            <p>
+              {issues?.length === 0
+                ? "Run an audit to check your products for SEO issues."
+                : "Try adjusting your filters to see more issues."}
+            </p>
+          </div>
+        )}
+      </Tile>
     </div>
   );
 }

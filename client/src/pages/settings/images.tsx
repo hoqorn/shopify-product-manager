@@ -1,8 +1,6 @@
 import { Image } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { TextInput, Toggle } from '@carbon/react';
 
 export default function ImagesSettings() {
   return (
@@ -14,55 +12,51 @@ export default function ImagesSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="enableAltGenerator">Enable Alt Generator</Label>
-              <p className="text-sm text-muted-foreground">Auto-generate alt text for images</p>
-            </div>
-            <Switch
-              id="enableAltGenerator"
-              checked={data?.enableAltGenerator ?? true}
-              onCheckedChange={(checked) => setData({ ...data, enableAltGenerator: checked })}
-              data-testid="switch-enable-alt"
-            />
-          </div>
+          <Toggle
+            id="enableAltGenerator"
+            labelText="Enable Alt Generator"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.enableAltGenerator ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, enableAltGenerator: checked })}
+            data-testid="switch-enable-alt"
+          />
+          <p className="text-sm text-secondary">Auto-generate alt text for images</p>
 
-          <div className="space-y-2">
-            <Label htmlFor="altTemplate">Alt Text Template</Label>
-            <Input
+          <div>
+            <TextInput
               id="altTemplate"
+              labelText="Alt Text Template"
               value={data?.altTemplate || ""}
-              onChange={(e) => setData({ ...data, altTemplate: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, altTemplate: e.target.value })}
               placeholder="{{title}} - {{variant}}"
               data-testid="input-alt-template"
             />
-            <p className="text-sm text-muted-foreground">Available variables: {"{{title}}"}, {"{{variant}}"}, {"{{brand}}"}</p>
+            <p className="text-sm text-secondary mt-1">Available variables: {"{{title}}"}, {"{{variant}}"}, {"{{brand}}"}</p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="maxAltLength">Max Alt Length</Label>
-            <Input
+          <div>
+            <TextInput
               id="maxAltLength"
+              labelText="Max Alt Length"
               type="number"
-              value={data?.maxAltLength || 125}
-              onChange={(e) => setData({ ...data, maxAltLength: parseInt(e.target.value) || 125 })}
+              value={String(data?.maxAltLength || 125)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxAltLength: parseInt(e.target.value) || 125 })}
               data-testid="input-max-alt-length"
             />
-            <p className="text-sm text-muted-foreground">Recommended: 100-125 characters</p>
+            <p className="text-sm text-secondary mt-1">Recommended: 100-125 characters</p>
           </div>
 
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="avoidStuffing">Avoid Keyword Stuffing</Label>
-              <p className="text-sm text-muted-foreground">Prevent over-optimized alt text</p>
-            </div>
-            <Switch
-              id="avoidStuffing"
-              checked={data?.avoidStuffing ?? true}
-              onCheckedChange={(checked) => setData({ ...data, avoidStuffing: checked })}
-              data-testid="switch-avoid-stuffing"
-            />
-          </div>
+          <Toggle
+            id="avoidStuffing"
+            labelText="Avoid Keyword Stuffing"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.avoidStuffing ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, avoidStuffing: checked })}
+            data-testid="switch-avoid-stuffing"
+          />
+          <p className="text-sm text-secondary">Prevent over-optimized alt text</p>
         </div>
       )}
     </SettingsPageLayout>

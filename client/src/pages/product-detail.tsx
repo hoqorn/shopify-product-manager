@@ -1,10 +1,7 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRoute } from "wouter";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Tile, Button, Tag, SkeletonText, SkeletonPlaceholder } from "@carbon/react";
 import { useToast } from "@/hooks/use-toast";
 import { 
   ArrowLeft, 
@@ -19,7 +16,7 @@ import {
   ExternalLink,
   Link2,
   FileText,
-  Tag,
+  Tag as TagIcon,
   Globe
 } from "lucide-react";
 import { useState, useCallback } from "react";
@@ -123,27 +120,22 @@ export default function ProductDetail() {
 
   const applyChangesMutation = useMutation({
     mutationFn: async (changes: PendingChange[]) => {
-      // Separate image filename changes (need different API)
       const imageFilenameChange = changes.find(c => c.field === "imageFilename");
       let otherChanges = changes.filter(c => c.field !== "imageFilename");
 
-      // Apply image filename change first (if any) - backend will fetch imageId from Shopify if missing
       if (imageFilenameChange && product?.imageUrl) {
         const imageAltChange = changes.find(c => c.field === "imageAlt");
         await apiRequest("POST", `/api/products/${productId}/replace-image`, {
           filename: imageFilenameChange.after,
           alt: imageAltChange?.after || undefined,
         });
-        // If alt was applied with image, remove from other changes
         if (imageAltChange) {
           otherChanges = otherChanges.filter(c => c.field !== "imageAlt");
         }
       } else if (imageFilenameChange && !product?.imageUrl) {
-        // Skip image filename change if no image at all
         console.warn("Cannot apply imageFilename change - product has no image");
       }
 
-      // Apply other SEO changes
       if (otherChanges.length > 0) {
         const updates: Record<string, string> = {};
         for (const change of otherChanges) {
@@ -260,11 +252,11 @@ export default function ProductDetail() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4 text-destructive" />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: "var(--cds-support-error)" }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4 text-yellow-500" />;
+        return <AlertCircle className="w-4 h-4" style={{ color: "var(--cds-support-warning)" }} />;
       case "info":
-        return <Info className="w-4 h-4 text-blue-500" />;
+        return <Info className="w-4 h-4" style={{ color: "var(--cds-support-info)" }} />;
       default:
         return null;
     }
@@ -273,13 +265,13 @@ export default function ProductDetail() {
   const getSeverityBadge = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <Badge variant="destructive">Critical</Badge>;
+        return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Badge className="bg-yellow-500">Warning</Badge>;
+        return <Tag type="warm-gray" size="sm">Warning</Tag>;
       case "info":
-        return <Badge variant="secondary">Info</Badge>;
+        return <Tag type="blue" size="sm">Info</Tag>;
       default:
-        return <Badge variant="outline">{severity}</Badge>;
+        return <Tag type="gray" size="sm">{severity}</Tag>;
     }
   };
 
@@ -319,8 +311,8 @@ export default function ProductDetail() {
   if (productLoading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-64 w-full" />
+        <SkeletonText heading width="30%" />
+        <SkeletonPlaceholder style={{ width: "100%", height: "256px" }} />
       </div>
     );
   }
@@ -328,20 +320,17 @@ export default function ProductDetail() {
   if (!product) {
     return (
       <div className="space-y-6">
-        <Button variant="ghost" asChild>
-          <a href="/products" data-testid="link-back-products">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Products
-          </a>
+        <Button kind="ghost" as="a" href="/products" data-testid="link-back-products" renderIcon={() => <ArrowLeft className="w-4 h-4" />}>
+          Back to Products
         </Button>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <h3 className="text-lg font-medium mb-2">Product Not Found</h3>
-            <p className="text-muted-foreground">
+        <Tile>
+          <div className="text-center" style={{ padding: "1.5rem" }}>
+            <h3 className="font-medium mb-2" style={{ fontSize: "1.125rem" }}>Product Not Found</h3>
+            <p className="text-secondary">
               This product could not be found or has been removed.
             </p>
-          </CardContent>
-        </Card>
+          </div>
+        </Tile>
       </div>
     );
   }
@@ -351,48 +340,38 @@ export default function ProductDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <Button variant="ghost" asChild>
-            <a href="/products" data-testid="link-back-products">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back
-            </a>
+      <div className="flex-between">
+        <div className="flex-gap-lg">
+          <Button kind="ghost" as="a" href="/products" data-testid="link-back-products" renderIcon={() => <ArrowLeft className="w-4 h-4" />}>
+            Back
           </Button>
           <div>
-            <h1 className="text-2xl font-bold truncate max-w-md" data-testid="text-product-title">
+            <h1 className="truncate" style={{ fontSize: "1.5rem", fontWeight: 700, maxWidth: "28rem" }} data-testid="text-product-title">
               {product.title}
             </h1>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-secondary text-sm">
               SKU: {product.sku || "N/A"} | Vendor: {product.vendor || "N/A"}
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex-gap">
           <Button
-            variant="outline"
+            kind="secondary"
             onClick={runAIFix}
             disabled={isFixing || unresolvedIssues.length === 0}
             data-testid="button-ai-fix"
+            renderIcon={() => isFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
           >
-            {isFixing ? (
-              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-            ) : (
-              <Wand2 className="w-4 h-4 mr-2" />
-            )}
             {isFixing ? "Fixing..." : "Fix All Issues"}
           </Button>
           {pendingChanges.length > 0 && (
             <Button
+              kind="primary"
               onClick={() => applyChangesMutation.mutate(pendingChanges)}
               disabled={applyChangesMutation.isPending}
               data-testid="button-apply-changes"
+              renderIcon={() => applyChangesMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             >
-              {applyChangesMutation.isPending ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4 mr-2" />
-              )}
               Apply Changes ({pendingChanges.length})
             </Button>
           )}
@@ -400,57 +379,47 @@ export default function ProductDetail() {
       </div>
 
       {previewUrl && (
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Globe className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="font-medium text-sm">Preview URL</p>
-                  <p className="text-xs text-muted-foreground truncate max-w-xs">{previewUrl}</p>
-                </div>
+        <Tile style={{ background: "var(--cds-layer-02)" }}>
+          <div className="flex-between">
+            <div className="flex-gap">
+              <Globe className="w-5 h-5" style={{ color: "var(--cds-interactive)" }} />
+              <div>
+                <p className="font-medium text-sm">Preview URL</p>
+                <p className="text-xs text-secondary truncate" style={{ maxWidth: "20rem" }}>{previewUrl}</p>
               </div>
-              <Button variant="outline" size="sm" asChild data-testid="link-preview-url">
-                <a href={previewUrl} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink className="w-4 h-4 mr-2" />
-                  View on Store
-                </a>
-              </Button>
             </div>
-          </CardContent>
-        </Card>
+            <Button kind="tertiary" size="sm" as="a" href={previewUrl} target="_blank" rel="noopener noreferrer" data-testid="link-preview-url" renderIcon={() => <ExternalLink className="w-4 h-4" />}>
+              View on Store
+            </Button>
+          </div>
+        </Tile>
       )}
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card className="md:col-span-1">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Product Info</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {/* Image Gallery */}
+      <div style={{ display: "grid", gap: "1.5rem", gridTemplateColumns: "1fr 2fr" }}>
+        <Tile>
+          <h4 className="font-semibold mb-4" style={{ fontSize: "1.125rem" }}>Product Info</h4>
+          <div className="space-y-4">
             {productImages.length > 0 ? (
               <div className="space-y-2">
                 <img
                   src={productImages[selectedImageIndex]?.src || product.imageUrl || undefined}
                   alt={productImages[selectedImageIndex]?.alt || product.title}
-                  className="w-full rounded-lg object-cover aspect-square"
+                  className="product-image"
                   data-testid="img-product"
                 />
                 {productImages.length > 1 && (
-                  <div className="flex gap-2 overflow-x-auto pb-2">
+                  <div className="flex-gap" style={{ overflowX: "auto", paddingBottom: "0.5rem" }}>
                     {productImages.map((img, idx) => (
                       <button
                         key={img.id}
                         onClick={() => setSelectedImageIndex(idx)}
-                        className={`flex-shrink-0 w-16 h-16 rounded border-2 overflow-hidden ${
-                          idx === selectedImageIndex ? "border-primary" : "border-transparent"
-                        }`}
+                        style={{ flexShrink: 0, background: "none", padding: 0 }}
                         data-testid={`btn-image-${idx}`}
                       >
                         <img
                           src={img.src}
                           alt={img.alt || `Image ${idx + 1}`}
-                          className="w-full h-full object-cover"
+                          className={`product-gallery-thumb ${idx === selectedImageIndex ? "active" : ""}`}
                         />
                       </button>
                     ))}
@@ -461,220 +430,203 @@ export default function ProductDetail() {
               <img
                 src={product.imageUrl}
                 alt={product.title}
-                className="w-full rounded-lg object-cover aspect-square"
+                className="product-image"
                 data-testid="img-product"
               />
             ) : null}
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Status</span>
-                <Badge variant={product.status === "active" ? "default" : "secondary"}>
+              <div className="flex-between">
+                <span className="text-secondary">Status</span>
+                <Tag type={product.status === "active" ? "green" : "gray"} size="sm">
                   {product.status}
-                </Badge>
+                </Tag>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Price</span>
+              <div className="flex-between">
+                <span className="text-secondary">Price</span>
                 <span>${product.price || "0.00"}</span>
               </div>
               {product.compareAtPrice && parseFloat(product.compareAtPrice) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Compare At</span>
-                  <span className="line-through text-muted-foreground">${product.compareAtPrice}</span>
+                <div className="flex-between">
+                  <span className="text-secondary">Compare At</span>
+                  <span className="text-secondary" style={{ textDecoration: "line-through" }}>${product.compareAtPrice}</span>
                 </div>
               )}
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Inventory</span>
+              <div className="flex-between">
+                <span className="text-secondary">Inventory</span>
                 <span>{product.inventoryQuantity || 0}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Vendor</span>
-                <span className="truncate max-w-[120px]">{product.vendor || "N/A"}</span>
+              <div className="flex-between">
+                <span className="text-secondary">Vendor</span>
+                <span className="truncate" style={{ maxWidth: "120px" }}>{product.vendor || "N/A"}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Product Type</span>
-                <span className="truncate max-w-[120px]">{product.productType || "N/A"}</span>
+              <div className="flex-between">
+                <span className="text-secondary">Product Type</span>
+                <span className="truncate" style={{ maxWidth: "120px" }}>{product.productType || "N/A"}</span>
               </div>
               {product.barcode && (
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Barcode</span>
-                  <span className="truncate max-w-[120px]">{product.barcode}</span>
+                <div className="flex-between">
+                  <span className="text-secondary">Barcode</span>
+                  <span className="truncate" style={{ maxWidth: "120px" }}>{product.barcode}</span>
                 </div>
               )}
             </div>
 
-            {/* FAQ Section */}
-            <div className="border-t pt-4 mt-4">
+            <div style={{ borderTop: "1px solid var(--cds-border-subtle)", paddingTop: "1rem", marginTop: "1rem" }}>
               <h4 className="font-medium text-sm mb-3">Customer FAQs</h4>
               {faqsLoading ? (
                 <div className="space-y-2">
                   {[1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-12 w-full" />
+                    <SkeletonText key={i} paragraph lineCount={2} />
                   ))}
                 </div>
               ) : faqs.length > 0 ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {faqs.map((faq, idx) => (
                     <div key={idx} className="text-sm" data-testid={`faq-${idx}`}>
-                      <p className="font-medium text-foreground">{faq.question}</p>
-                      <p className="text-muted-foreground mt-1">{faq.answer}</p>
+                      <p className="font-medium">{faq.question}</p>
+                      <p className="text-secondary mt-1">{faq.answer}</p>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-muted-foreground">No FAQs available</p>
+                <p className="text-xs text-secondary">No FAQs available</p>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </Tile>
 
-        <div className="md:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                SEO Issues
+        <div className="space-y-6">
+          <Tile>
+            <div className="flex-between mb-2">
+              <div className="flex-gap">
+                <h4 className="font-semibold" style={{ fontSize: "1.125rem" }}>SEO Issues</h4>
                 {unresolvedIssues.length > 0 ? (
-                  <Badge variant="destructive">{unresolvedIssues.length}</Badge>
+                  <Tag type="red" size="sm">{unresolvedIssues.length}</Tag>
                 ) : (
-                  <Badge variant="default">
-                    <CheckCircle className="w-3 h-3 mr-1" />
+                  <Tag type="green" size="sm">
+                    <CheckCircle className="w-3 h-3 mr-1" style={{ display: "inline" }} />
                     All Clear
-                  </Badge>
+                  </Tag>
                 )}
-              </CardTitle>
-              <CardDescription>
-                {unresolvedIssues.length > 0
-                  ? "Issues found that need attention"
-                  : "No SEO issues detected for this product"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {issuesLoading ? (
-                <div className="space-y-3">
-                  {[1, 2].map((i) => (
-                    <Skeleton key={i} className="h-16 w-full" />
-                  ))}
-                </div>
-              ) : unresolvedIssues.length > 0 ? (
-                <div className="space-y-3">
-                  {unresolvedIssues.map((issue) => (
-                    <div
-                      key={issue.id}
-                      className="p-3 border rounded-lg"
-                      data-testid={`issue-${issue.id}`}
-                    >
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        {getSeverityIcon(issue.severity)}
-                        {getSeverityBadge(issue.severity)}
-                        <Badge variant="outline">{formatIssueType(issue.issueType)}</Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground">{issue.message}</p>
-                      {issue.currentValue && (
-                        <div className="text-xs bg-muted p-2 rounded mt-2 overflow-hidden">
-                          <span className="font-medium">Current: </span>
-                          <span className="break-all">
-                            {issue.currentValue.length > 100
-                              ? issue.currentValue.substring(0, 100) + "..."
-                              : issue.currentValue}
-                          </span>
-                        </div>
-                      )}
+              </div>
+            </div>
+            <p className="text-sm text-secondary mb-4">
+              {unresolvedIssues.length > 0
+                ? "Issues found that need attention"
+                : "No SEO issues detected for this product"}
+            </p>
+            {issuesLoading ? (
+              <div className="space-y-4">
+                {[1, 2].map((i) => (
+                  <SkeletonText key={i} paragraph lineCount={3} />
+                ))}
+              </div>
+            ) : unresolvedIssues.length > 0 ? (
+              <div className="space-y-4">
+                {unresolvedIssues.map((issue) => (
+                  <div
+                    key={issue.id}
+                    style={{ padding: "0.75rem", border: "1px solid var(--cds-border-subtle)", borderRadius: "4px" }}
+                    data-testid={`issue-${issue.id}`}
+                  >
+                    <div className="flex-gap mb-1" style={{ flexWrap: "wrap" }}>
+                      {getSeverityIcon(issue.severity)}
+                      {getSeverityBadge(issue.severity)}
+                      <Tag type="outline" size="sm">{formatIssueType(issue.issueType)}</Tag>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-6">
-                  <CheckCircle className="w-10 h-10 mx-auto text-primary mb-2" />
-                  <p className="text-muted-foreground">This product has no SEO issues.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                    <p className="text-sm text-secondary">{issue.message}</p>
+                    {issue.currentValue && (
+                      <div className="text-xs mt-2" style={{ background: "var(--cds-layer-02)", padding: "0.5rem", borderRadius: "4px", overflow: "hidden" }}>
+                        <span className="font-medium">Current: </span>
+                        <span style={{ wordBreak: "break-all" }}>
+                          {issue.currentValue.length > 100
+                            ? issue.currentValue.substring(0, 100) + "..."
+                            : issue.currentValue}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center" style={{ padding: "1.5rem" }}>
+                <CheckCircle className="w-10 h-10 mx-auto mb-2" style={{ color: "var(--cds-interactive)", display: "block", margin: "0 auto 0.5rem" }} />
+                <p className="text-secondary">This product has no SEO issues.</p>
+              </div>
+            )}
+          </Tile>
 
-          <Card data-testid="card-seo-details">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Tag className="w-5 h-5" />
-                SEO Details
-              </CardTitle>
-              <CardDescription>
-                Search engine optimization fields for this product
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-muted-foreground">SEO Title</label>
+          <Tile data-testid="card-seo-details">
+            <div className="flex-gap mb-2">
+              <TagIcon className="w-5 h-5" />
+              <h4 className="font-semibold" style={{ fontSize: "1.125rem" }}>SEO Details</h4>
+            </div>
+            <p className="text-sm text-secondary mb-4">
+              Search engine optimization fields for this product
+            </p>
+            <div className="space-y-4">
+              <div className="space-y-4">
+                <div>
+                  <div className="flex-between">
+                    <label className="text-xs font-medium text-secondary">SEO Title</label>
                     <Button
-                      variant="ghost"
+                      kind="ghost"
                       size="sm"
                       onClick={() => fixFieldMutation.mutate({ field: "title" })}
                       disabled={fixFieldMutation.isPending}
                       data-testid="button-fix-title"
+                      renderIcon={() => fixingField === "title" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                     >
-                      {fixingField === "title" ? (
-                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                      ) : (
-                        <Wand2 className="w-3 h-3 mr-1" />
-                      )}
                       Fix
                     </Button>
                   </div>
-                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-title">
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px" }} data-testid="text-seo-title">
                     {product.title}
-                    <span className="text-xs text-muted-foreground ml-2">
+                    <span className="text-xs text-secondary" style={{ marginLeft: "0.5rem" }}>
                       ({product.title.length} characters)
                     </span>
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-muted-foreground">URL Handle</label>
+                <div>
+                  <div className="flex-between">
+                    <label className="text-xs font-medium text-secondary">URL Handle</label>
                     <Button
-                      variant="ghost"
+                      kind="ghost"
                       size="sm"
                       onClick={() => fixFieldMutation.mutate({ field: "handle" })}
                       disabled={fixFieldMutation.isPending}
                       data-testid="button-fix-handle"
+                      renderIcon={() => fixingField === "handle" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                     >
-                      {fixingField === "handle" ? (
-                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                      ) : (
-                        <Wand2 className="w-3 h-3 mr-1" />
-                      )}
                       Fix
                     </Button>
                   </div>
-                  <div className="text-sm bg-muted p-3 rounded font-mono" data-testid="text-seo-handle">
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px", fontFamily: "'IBM Plex Mono', monospace" }} data-testid="text-seo-handle">
                     /products/{product.handle || "N/A"}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-muted-foreground">Description</label>
+                <div>
+                  <div className="flex-between">
+                    <label className="text-xs font-medium text-secondary">Description</label>
                     <Button
-                      variant="ghost"
+                      kind="ghost"
                       size="sm"
                       onClick={() => fixFieldMutation.mutate({ field: "description", optimizeKeywords: true })}
                       disabled={fixFieldMutation.isPending}
                       data-testid="button-fix-description"
+                      renderIcon={() => fixingField === "description" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                     >
-                      {fixingField === "description" ? (
-                        <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                      ) : (
-                        <Wand2 className="w-3 h-3 mr-1" />
-                      )}
                       Fix
                     </Button>
                   </div>
-                  <div className="text-sm bg-muted p-3 rounded max-h-20 overflow-y-auto" data-testid="text-seo-description">
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px", maxHeight: "5rem", overflowY: "auto" }} data-testid="text-seo-description">
                     {product.description ? (
                       <>
                         {getDescriptionText(product.description).substring(0, 200)}
                         {getDescriptionText(product.description).length > 200 && "..."}
-                        <span className="text-xs text-muted-foreground ml-2">
+                        <span className="text-xs text-secondary" style={{ marginLeft: "0.5rem" }}>
                           ({product.description.length} chars)
                         </span>
                       </>
@@ -682,197 +634,176 @@ export default function ProductDetail() {
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-muted-foreground">Image Alt Text</label>
+                <div>
+                  <div className="flex-between">
+                    <label className="text-xs font-medium text-secondary">Image Alt Text</label>
                     {product.imageUrl && (
                       <Button
-                        variant="ghost"
+                        kind="ghost"
                         size="sm"
                         onClick={() => fixFieldMutation.mutate({ field: "imageAlt" })}
                         disabled={fixFieldMutation.isPending}
                         data-testid="button-fix-imagealt"
+                        renderIcon={() => fixingField === "imageAlt" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                       >
-                        {fixingField === "imageAlt" ? (
-                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                        ) : (
-                          <Wand2 className="w-3 h-3 mr-1" />
-                        )}
                         Fix
                       </Button>
                     )}
                   </div>
-                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-imagealt">
-                    {product.imageAlt || <span className="text-muted-foreground italic">No alt text set</span>}
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px" }} data-testid="text-seo-imagealt">
+                    {product.imageAlt || <span className="text-secondary" style={{ fontStyle: "italic" }}>No alt text set</span>}
                     {product.imageAlt && (
-                      <span className="text-xs text-muted-foreground ml-2">
+                      <span className="text-xs text-secondary" style={{ marginLeft: "0.5rem" }}>
                         ({product.imageAlt.length} chars)
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-medium text-muted-foreground">Image Filename</label>
+                <div>
+                  <div className="flex-between">
+                    <label className="text-xs font-medium text-secondary">Image Filename</label>
                     {product.imageUrl && (
                       <Button
-                        variant="ghost"
+                        kind="ghost"
                         size="sm"
                         onClick={() => fixFieldMutation.mutate({ field: "imageFilename" })}
                         disabled={fixFieldMutation.isPending}
                         data-testid="button-fix-imagefilename"
+                        renderIcon={() => fixingField === "imageFilename" ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
                       >
-                        {fixingField === "imageFilename" ? (
-                          <Loader2 className="w-3 h-3 mr-1 animate-spin" />
-                        ) : (
-                          <Wand2 className="w-3 h-3 mr-1" />
-                        )}
                         Fix
                       </Button>
                     )}
                   </div>
-                  <div className="text-sm bg-muted p-3 rounded font-mono text-xs break-all" data-testid="text-seo-imagefilename">
+                  <div className="text-xs" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px", fontFamily: "'IBM Plex Mono', monospace", wordBreak: "break-all" }} data-testid="text-seo-imagefilename">
                     {product.imageUrl ? (
                       (() => {
                         const match = product.imageUrl.match(/\/([^\/\?]+)(\?|$)/);
                         return match ? match[1] : "unknown";
                       })()
-                    ) : <span className="text-muted-foreground italic">No image</span>}
+                    ) : <span className="text-secondary" style={{ fontStyle: "italic" }}>No image</span>}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">SKU</label>
-                  <div className="text-sm bg-muted p-3 rounded" data-testid="text-seo-sku">
+                <div>
+                  <label className="text-xs font-medium text-secondary">SKU</label>
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px" }} data-testid="text-seo-sku">
                     {product.sku || "Not set"}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Shopify Product ID</label>
-                  <div className="text-sm bg-muted p-3 rounded font-mono text-xs" data-testid="text-shopify-id">
+                <div>
+                  <label className="text-xs font-medium text-secondary">Shopify Product ID</label>
+                  <div className="text-xs" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px", fontFamily: "'IBM Plex Mono', monospace" }} data-testid="text-shopify-id">
                     {product.shopifyProductId}
                   </div>
                 </div>
 
                 {product.shopifyVariantId && (
-                  <div className="space-y-1">
-                    <label className="text-xs font-medium text-muted-foreground">Variant ID</label>
-                    <div className="text-sm bg-muted p-3 rounded font-mono text-xs">
+                  <div>
+                    <label className="text-xs font-medium text-secondary">Variant ID</label>
+                    <div className="text-xs" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px", fontFamily: "'IBM Plex Mono', monospace" }}>
                       {product.shopifyVariantId}
                     </div>
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Last Synced</label>
-                  <div className="text-sm bg-muted p-3 rounded">
+                <div>
+                  <label className="text-xs font-medium text-secondary">Last Synced</label>
+                  <div className="text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.75rem", borderRadius: "4px" }}>
                     {product.lastSyncedAt 
                       ? new Date(product.lastSyncedAt).toLocaleString() 
                       : "Never"}
                   </div>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Tile>
 
-          <Card data-testid="card-description">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="w-5 h-5" />
-                Description
-              </CardTitle>
-              <CardDescription>
-                Product description with keyword density optimization
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {product.description ? (
-                <div className="space-y-4">
-                  <div className="text-sm text-muted-foreground bg-muted p-4 rounded max-h-48 overflow-y-auto" data-testid="text-description">
-                    {getDescriptionText(product.description) || "No description text found"}
-                    {getDescriptionText(product.description).length >= 500 && "..."}
-                  </div>
-                  <div className="text-xs text-muted-foreground">
-                    Raw HTML length: {product.description.length} characters
-                  </div>
+          <Tile data-testid="card-description">
+            <div className="flex-gap mb-2">
+              <FileText className="w-5 h-5" />
+              <h4 className="font-semibold" style={{ fontSize: "1.125rem" }}>Description</h4>
+            </div>
+            <p className="text-sm text-secondary mb-4">
+              Product description with keyword density optimization
+            </p>
+            {product.description ? (
+              <div className="space-y-4">
+                <div className="text-sm text-secondary" style={{ background: "var(--cds-layer-02)", padding: "1rem", borderRadius: "4px", maxHeight: "12rem", overflowY: "auto" }} data-testid="text-description">
+                  {getDescriptionText(product.description) || "No description text found"}
+                  {getDescriptionText(product.description).length >= 500 && "..."}
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">No description available</p>
-              )}
-            </CardContent>
-          </Card>
+                <div className="text-xs text-secondary">
+                  Raw HTML length: {product.description.length} characters
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-secondary">No description available</p>
+            )}
+          </Tile>
 
           {specifications.length > 0 && (
-            <Card data-testid="card-specifications">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Link2 className="w-5 h-5" />
-                  Specifications
-                </CardTitle>
-                <CardDescription>
-                  Product specifications extracted from description ({specifications.length} items)
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {specifications.slice(0, 20).map((spec, index) => (
-                    <div key={index} className="flex justify-between text-sm p-2 bg-muted rounded">
-                      <span className="text-muted-foreground">{spec.label}</span>
-                      <span className="font-medium truncate max-w-[150px]">{spec.value}</span>
-                    </div>
-                  ))}
-                </div>
-                {specifications.length > 20 && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    +{specifications.length - 20} more specifications
-                  </p>
-                )}
-              </CardContent>
-            </Card>
+            <Tile data-testid="card-specifications">
+              <div className="flex-gap mb-2">
+                <Link2 className="w-5 h-5" />
+                <h4 className="font-semibold" style={{ fontSize: "1.125rem" }}>Specifications</h4>
+              </div>
+              <p className="text-sm text-secondary mb-4">
+                Product specifications extracted from description ({specifications.length} items)
+              </p>
+              <div style={{ display: "grid", gap: "0.5rem", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))" }}>
+                {specifications.slice(0, 20).map((spec, index) => (
+                  <div key={index} className="flex-between text-sm" style={{ background: "var(--cds-layer-02)", padding: "0.5rem", borderRadius: "4px" }}>
+                    <span className="text-secondary">{spec.label}</span>
+                    <span className="font-medium truncate" style={{ maxWidth: "150px" }}>{spec.value}</span>
+                  </div>
+                ))}
+              </div>
+              {specifications.length > 20 && (
+                <p className="text-xs text-secondary mt-2">
+                  +{specifications.length - 20} more specifications
+                </p>
+              )}
+            </Tile>
           )}
 
           {pendingChanges.length > 0 && (
-            <Card data-testid="card-pending-changes">
-              <CardHeader>
-                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Wand2 className="w-5 h-5" />
-                    Before & After Changes
-                  </div>
-                  {previewUrl && (
-                    <Button variant="outline" size="sm" asChild data-testid="link-preview-changes">
-                      <a href={previewUrl} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="w-3 h-3 mr-1" />
-                        View Live
-                      </a>
-                    </Button>
-                  )}
-                </CardTitle>
-                <CardDescription>
-                  Review the AI-generated fixes below. Click "Apply Changes" to save all modifications.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+            <Tile data-testid="card-pending-changes">
+              <div className="flex-between mb-2">
+                <div className="flex-gap">
+                  <Wand2 className="w-5 h-5" />
+                  <h4 className="font-semibold" style={{ fontSize: "1.125rem" }}>Before & After Changes</h4>
+                </div>
+                {previewUrl && (
+                  <Button kind="tertiary" size="sm" as="a" href={previewUrl} target="_blank" rel="noopener noreferrer" data-testid="link-preview-changes" renderIcon={() => <ExternalLink className="w-3 h-3" />}>
+                    View Live
+                  </Button>
+                )}
+              </div>
+              <p className="text-sm text-secondary mb-4">
+                Review the AI-generated fixes below. Click "Apply Changes" to save all modifications.
+              </p>
+              <div className="space-y-4">
                 {pendingChanges.map((change, index) => (
                   <div
                     key={index}
-                    className="border rounded-lg p-4 space-y-3"
+                    style={{ border: "1px solid var(--cds-border-subtle)", borderRadius: "4px", padding: "1rem" }}
                     data-testid={`change-${change.field}`}
                   >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge>{change.field === "imageAlt" ? "Image Alt" : change.field === "imageFilename" ? "Image Filename" : change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Badge>
-                      <Badge variant="outline">{formatIssueType(change.issueType)}</Badge>
+                    <div className="flex-gap mb-2" style={{ flexWrap: "wrap" }}>
+                      <Tag type="blue" size="sm">{change.field === "imageAlt" ? "Image Alt" : change.field === "imageFilename" ? "Image Filename" : change.field.charAt(0).toUpperCase() + change.field.slice(1)}</Tag>
+                      <Tag type="outline" size="sm">{formatIssueType(change.issueType)}</Tag>
                     </div>
 
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-destructive" />
+                    <div className="description-compare">
+                      <div>
+                        <div className="text-xs font-medium text-secondary flex-gap mb-1">
+                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--cds-support-error)", display: "inline-block" }} />
                           Before
                         </div>
-                        <div className="text-sm bg-destructive/10 p-3 rounded border border-destructive/20 break-all">
+                        <div className="text-sm" style={{ background: "var(--cds-support-error-inverse, #fff1f1)", padding: "0.75rem", borderRadius: "4px", border: "1px solid var(--cds-support-error)", wordBreak: "break-all" }}>
                           {change.field === "description"
                             ? stripHtml(change.before).substring(0, 200) || "(empty)"
                             : change.before || "(empty)"}
@@ -880,49 +811,45 @@ export default function ProductDetail() {
                         </div>
                       </div>
 
-                      <div className="space-y-1">
-                        <div className="text-xs font-medium text-muted-foreground flex items-center gap-1">
-                          <span className="w-2 h-2 rounded-full bg-primary" />
+                      <div>
+                        <div className="text-xs font-medium text-secondary flex-gap mb-1">
+                          <span style={{ width: "8px", height: "8px", borderRadius: "50%", background: "var(--cds-interactive)", display: "inline-block" }} />
                           After
                         </div>
-                        <div className="text-sm bg-primary/10 p-3 rounded border border-primary/20 break-all">
+                        <div className="text-sm" style={{ background: "var(--cds-support-success-inverse, #defbe6)", padding: "0.75rem", borderRadius: "4px", border: "1px solid var(--cds-support-success)", wordBreak: "break-all" }}>
                           {change.after}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex justify-center">
-                      <ArrowRight className="w-4 h-4 text-muted-foreground hidden md:block" />
+                    <div style={{ display: "flex", justifyContent: "center", marginTop: "0.5rem" }}>
+                      <ArrowRight className="w-4 h-4 text-secondary" style={{ display: "none" }} />
                     </div>
                   </div>
                 ))}
 
-                <div className="flex justify-end pt-2">
+                <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: "0.5rem", gap: "0.5rem" }}>
                   <Button
+                    kind="secondary"
                     size="sm"
-                    variant="outline"
                     onClick={() => setPendingChanges([])}
-                    className="mr-2"
                     data-testid="button-discard-changes"
                   >
                     Discard
                   </Button>
                   <Button
+                    kind="primary"
                     size="sm"
                     onClick={() => applyChangesMutation.mutate(pendingChanges)}
                     disabled={applyChangesMutation.isPending}
                     data-testid="button-apply-changes-bottom"
+                    renderIcon={() => applyChangesMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   >
-                    {applyChangesMutation.isPending ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Save className="w-4 h-4 mr-2" />
-                    )}
                     Apply All Changes
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Tile>
           )}
         </div>
       </div>

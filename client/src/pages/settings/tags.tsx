@@ -1,15 +1,6 @@
 import { Tags as TagsIcon } from "lucide-react";
 import { SettingsPageLayout } from "@/components/settings-page-layout";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { TextInput, Toggle, Dropdown } from '@carbon/react';
 
 export default function TagsSettings() {
   return (
@@ -21,71 +12,71 @@ export default function TagsSettings() {
     >
       {(data, setData) => (
         <div className="space-y-6">
-          <div className="space-y-2">
-            <Label htmlFor="maxTagsPerProduct">Max Tags per Product</Label>
-            <Input
-              id="maxTagsPerProduct"
-              type="number"
-              value={data?.maxTagsPerProduct || 10}
-              onChange={(e) => setData({ ...data, maxTagsPerProduct: parseInt(e.target.value) || 10 })}
-              data-testid="input-max-tags"
-            />
-          </div>
+          <TextInput
+            id="maxTagsPerProduct"
+            labelText="Max Tags per Product"
+            type="number"
+            value={String(data?.maxTagsPerProduct || 10)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, maxTagsPerProduct: parseInt(e.target.value) || 10 })}
+            data-testid="input-max-tags"
+          />
 
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="autoGenerate">Auto-generate Tags</Label>
-              <p className="text-sm text-muted-foreground">Automatically generate tags from product content</p>
-            </div>
-            <Switch
-              id="autoGenerate"
-              checked={data?.autoGenerate ?? false}
-              onCheckedChange={(checked) => setData({ ...data, autoGenerate: checked })}
-              data-testid="switch-auto-generate"
-            />
-          </div>
+          <Toggle
+            id="autoGenerate"
+            labelText="Auto-generate Tags"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.autoGenerate ?? false}
+            onToggle={(checked: boolean) => setData({ ...data, autoGenerate: checked })}
+            data-testid="switch-auto-generate"
+          />
+          <p className="text-sm text-secondary">Automatically generate tags from product content</p>
 
-          <div className="space-y-2">
-            <Label htmlFor="bannedWords">Banned Words</Label>
-            <Input
+          <div>
+            <TextInput
               id="bannedWords"
+              labelText="Banned Words"
               value={data?.bannedWords || ""}
-              onChange={(e) => setData({ ...data, bannedWords: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setData({ ...data, bannedWords: e.target.value })}
               placeholder="word1,word2,word3 (comma-separated)"
               data-testid="input-banned-words"
             />
-            <p className="text-sm text-muted-foreground">Words to exclude from auto-generated tags</p>
+            <p className="text-sm text-secondary mt-1">Words to exclude from auto-generated tags</p>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="casing">Tag Casing</Label>
-            <Select
-              value={data?.casing || "lower"}
-              onValueChange={(value) => setData({ ...data, casing: value })}
-            >
-              <SelectTrigger data-testid="select-casing">
-                <SelectValue placeholder="Select casing" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="keep">Keep Original</SelectItem>
-                <SelectItem value="lower">Lowercase</SelectItem>
-                <SelectItem value="title">Title Case</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          <Dropdown
+            id="casing"
+            label="Select"
+              titleText="Tag Casing"
+            items={[
+              { id: "keep", label: "Keep Original" },
+              { id: "lower", label: "Lowercase" },
+              { id: "title", label: "Title Case" },
+            ]}
+            itemToString={(item: { id: string; label: string }) => item ? item.label : ''}
+            selectedItem={
+              [
+                { id: "keep", label: "Keep Original" },
+                { id: "lower", label: "Lowercase" },
+                { id: "title", label: "Title Case" },
+              ].find(i => i.id === (data?.casing || "lower")) || { id: "lower", label: "Lowercase" }
+            }
+            onChange={({ selectedItem }: { selectedItem: { id: string; label: string } }) => {
+              if (selectedItem) setData({ ...data, casing: selectedItem.id });
+            }}
+            data-testid="select-casing"
+          />
 
-          <div className="flex items-center justify-between">
-            <div>
-              <Label htmlFor="dedupe">Remove Duplicates</Label>
-              <p className="text-sm text-muted-foreground">Automatically remove duplicate tags</p>
-            </div>
-            <Switch
-              id="dedupe"
-              checked={data?.dedupe ?? true}
-              onCheckedChange={(checked) => setData({ ...data, dedupe: checked })}
-              data-testid="switch-dedupe"
-            />
-          </div>
+          <Toggle
+            id="dedupe"
+            labelText="Remove Duplicates"
+            labelA="Off"
+            labelB="On"
+            toggled={data?.dedupe ?? true}
+            onToggle={(checked: boolean) => setData({ ...data, dedupe: checked })}
+            data-testid="switch-dedupe"
+          />
+          <p className="text-sm text-secondary">Automatically remove duplicate tags</p>
         </div>
       )}
     </SettingsPageLayout>

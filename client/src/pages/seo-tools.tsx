@@ -1,11 +1,22 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Progress } from "@/components/ui/progress";
-import { Input } from "@/components/ui/input";
+import {
+  Tile,
+  Button,
+  Tag,
+  TextInput,
+  Dropdown,
+  ProgressBar,
+  Checkbox,
+  Tabs,
+  TabList,
+  Tab,
+  TabPanels,
+  TabPanel,
+  Search as CarbonSearch,
+  SkeletonText,
+  InlineLoading,
+} from "@carbon/react";
 import { useToast } from "@/hooks/use-toast";
 import {
   BarChart3, Search, FileText, Image, Clock, Link2, Download, AlertTriangle,
@@ -14,8 +25,6 @@ import {
   Loader2, Square, Filter, Info, AlertCircle, CheckSquare,
 } from "lucide-react";
 import { useState, useMemo, useCallback, useRef, useEffect } from "react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
 import { useLocation, useRoute } from "wouter";
 import type { Shop, SeoIssue, SeoAudit } from "@shared/schema";
 
@@ -327,26 +336,26 @@ function AuditTab() {
   const getSeverityIcon = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <AlertTriangle className="w-4 h-4 text-destructive" />;
+        return <AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} />;
       case "warning":
-        return <AlertCircle className="w-4 h-4 text-yellow-500" />;
+        return <AlertCircle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} />;
       case "info":
-        return <Info className="w-4 h-4 text-blue-500" />;
+        return <Info className="w-4 h-4" style={{ color: 'var(--cds-support-info)' }} />;
       default:
         return null;
     }
   };
 
-  const getSeverityBadge = (severity: string) => {
+  const getSeverityTag = (severity: string) => {
     switch (severity) {
       case "critical":
-        return <Badge variant="destructive">Critical</Badge>;
+        return <Tag type="red" size="sm">Critical</Tag>;
       case "warning":
-        return <Badge className="bg-yellow-500 hover:bg-yellow-600">Warning</Badge>;
+        return <Tag type="warm-gray" size="sm">Warning</Tag>;
       case "info":
-        return <Badge variant="secondary">Info</Badge>;
+        return <Tag type="blue" size="sm">Info</Tag>;
       default:
-        return <Badge variant="outline">{severity}</Badge>;
+        return <Tag type="cyan" size="sm">{severity}</Tag>;
     }
   };
 
@@ -357,133 +366,143 @@ function AuditTab() {
       .join(" ");
   };
 
+  const severityItems = [
+    { id: "all", text: "All Severities" },
+    { id: "critical", text: "Critical" },
+    { id: "warning", text: "Warning" },
+    { id: "info", text: "Info" },
+  ];
+
+  const typeItems = [
+    { id: "all", text: "All Types" },
+    ...issueTypes.map(type => ({ id: type, text: formatIssueType(type) })),
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          onClick={() => runBulkFix()}
-          disabled={bulkFixing || !filteredIssues?.length}
-          variant="outline"
-          data-testid="button-bulk-fix"
-        >
-          {bulkFixing ? (
-            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-          ) : (
-            <Wand2 className="w-4 h-4 mr-2" />
-          )}
-          {bulkFixing ? "Generating..." : "AI Bulk Fix"}
-        </Button>
-        {bulkFixing && (
+      <div className="flex-between" style={{ justifyContent: 'flex-end' }}>
+        <div className="flex-gap">
           <Button
-            onClick={stopBulkFix}
-            variant="destructive"
-            data-testid="button-stop-bulk-fix"
+            kind="secondary"
+            size="md"
+            onClick={() => runBulkFix()}
+            disabled={bulkFixing || !filteredIssues?.length}
+            data-testid="button-bulk-fix"
+            renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
           >
-            <Square className="w-4 h-4 mr-2" />
-            Stop
+            {bulkFixing ? "Generating..." : "AI Bulk Fix"}
           </Button>
-        )}
-        <Button
-          onClick={() => runAuditMutation.mutate()}
-          disabled={runAuditMutation.isPending}
-          data-testid="button-run-audit"
-        >
-          <RefreshCw
-            className={`w-4 h-4 mr-2 ${runAuditMutation.isPending ? "animate-spin" : ""}`}
-          />
-          {runAuditMutation.isPending ? "Running Audit..." : "Run Audit"}
-        </Button>
+          {bulkFixing && (
+            <Button
+              kind="danger"
+              size="md"
+              onClick={stopBulkFix}
+              data-testid="button-stop-bulk-fix"
+              renderIcon={() => <Square className="w-4 h-4" />}
+            >
+              Stop
+            </Button>
+          )}
+          <Button
+            kind="primary"
+            size="md"
+            onClick={() => runAuditMutation.mutate()}
+            disabled={runAuditMutation.isPending}
+            data-testid="button-run-audit"
+            renderIcon={() => <RefreshCw className={`w-4 h-4 ${runAuditMutation.isPending ? "animate-spin" : ""}`} />}
+          >
+            {runAuditMutation.isPending ? "Running Audit..." : "Run Audit"}
+          </Button>
+        </div>
       </div>
 
       {audit && (
-        <div className="grid gap-4 grid-cols-2 md:grid-cols-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Products Analyzed</CardDescription>
-              <CardTitle className="text-2xl">{liveStats.totalProducts}</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Critical Issues</CardDescription>
-              <CardTitle className="text-2xl text-destructive">
-                {liveStats.criticalCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Warnings</CardDescription>
-              <CardTitle className="text-2xl text-yellow-500">
-                {liveStats.warningCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Info</CardDescription>
-              <CardTitle className="text-2xl text-blue-500">
-                {liveStats.infoCount}
-              </CardTitle>
-            </CardHeader>
-          </Card>
+        <div className="stats-grid">
+          <Tile>
+            <div className="stat-tile">
+              <div>
+                <div className="stat-label">Products Analyzed</div>
+                <div className="stat-value">{liveStats.totalProducts}</div>
+              </div>
+            </div>
+          </Tile>
+          <Tile>
+            <div className="stat-tile">
+              <div>
+                <div className="stat-label">Critical Issues</div>
+                <div className="stat-value" style={{ color: 'var(--cds-support-error)' }}>
+                  {liveStats.criticalCount}
+                </div>
+              </div>
+            </div>
+          </Tile>
+          <Tile>
+            <div className="stat-tile">
+              <div>
+                <div className="stat-label">Warnings</div>
+                <div className="stat-value" style={{ color: 'var(--cds-support-warning)' }}>
+                  {liveStats.warningCount}
+                </div>
+              </div>
+            </div>
+          </Tile>
+          <Tile>
+            <div className="stat-tile">
+              <div>
+                <div className="stat-label">Info</div>
+                <div className="stat-value" style={{ color: 'var(--cds-support-info)' }}>
+                  {liveStats.infoCount}
+                </div>
+              </div>
+            </div>
+          </Tile>
         </div>
       )}
 
       {showFixes && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
+        <Tile>
+          <div className="mb-3">
+            <h4 className="section-title flex-gap">
               <Wand2 className="w-5 h-5" />
               AI Bulk Fix Progress
-            </CardTitle>
-            <CardDescription>
+            </h4>
+            <p className="text-secondary text-sm">
               {bulkFixing
                 ? `Processing batch ${bulkFixProgress.batch}/${bulkFixProgress.totalBatches} • ${bulkFixProgress.current}/${bulkFixProgress.total} products`
                 : `${appliedFixes.length} products fixed and saved to Shopify!`}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Progress
+            </p>
+          </div>
+          <div className="space-y-4">
+            <div>
+              <ProgressBar
                 value={
                   bulkFixProgress.total > 0
                     ? (bulkFixProgress.current / bulkFixProgress.total) * 100
                     : 0
                 }
-                className="h-2"
+                label={`${bulkFixProgress.current} / ${bulkFixProgress.total} products`}
+                helperText={bulkFixProgress.totalBatches > 0 ? `Batch ${bulkFixProgress.batch} of ${bulkFixProgress.totalBatches}` : undefined}
               />
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>{bulkFixProgress.current} / {bulkFixProgress.total} products</span>
-                {bulkFixProgress.totalBatches > 0 && (
-                  <span>Batch {bulkFixProgress.batch} of {bulkFixProgress.totalBatches}</span>
-                )}
-              </div>
             </div>
 
-            <div className="space-y-2">
-              <h4 className="text-sm font-medium">Progress Log</h4>
+            <div>
+              <h4 className="font-medium text-sm mb-2">Progress Log</h4>
               <div 
                 ref={logContainerRef}
-                className="bg-muted/50 rounded-lg p-3 h-[300px] overflow-y-auto font-mono text-xs space-y-1"
+                className="progress-log"
                 data-testid="progress-log"
               >
                 {progressLog.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
+                  <p className="text-secondary text-center" style={{ padding: '2rem 0' }}>
                     {bulkFixing ? "Starting..." : "Click 'AI Bulk Fix' to begin"}
                   </p>
                 ) : (
                   progressLog.map((entry, index) => (
                     <div 
                       key={index} 
-                      className={`py-0.5 ${
-                        entry.type === "success" ? "text-green-600 dark:text-green-400" :
-                        entry.type === "error" ? "text-red-600 dark:text-red-400" :
-                        entry.type === "batch" ? "text-primary font-medium" :
-                        "text-muted-foreground"
-                      }`}
+                      className={`progress-log-entry ${entry.type}`}
                     >
-                      <span className="opacity-50 mr-2">
+                      <span style={{ opacity: 0.5, marginRight: '0.5rem' }}>
                         {entry.timestamp.toLocaleTimeString()}
                       </span>
                       {entry.message}
@@ -494,216 +513,220 @@ function AuditTab() {
             </div>
 
             {appliedFixes.length > 0 && !bulkFixing && (
-              <div className="space-y-2">
-                <h4 className="text-sm font-medium flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-green-600" />
+              <div>
+                <h4 className="font-medium text-sm flex-gap mb-2">
+                  <CheckCircle className="w-4 h-4" style={{ color: 'var(--cds-support-success)' }} />
                   Fixed Products ({appliedFixes.length})
                 </h4>
-                <div className="grid gap-2 max-h-[200px] overflow-y-auto">
+                <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
                   {appliedFixes.slice(0, 20).map((fix, index) => (
                     <div
                       key={index}
-                      className="p-2 border rounded text-xs flex items-center justify-between gap-2"
+                      className="flex-between"
+                      style={{ padding: '0.5rem', borderBottom: '1px solid var(--cds-border-subtle)', fontSize: '0.75rem' }}
                       data-testid={`applied-fix-${index}`}
                     >
                       <span className="font-medium truncate">{fix.product}</span>
-                      <div className="flex gap-1 shrink-0">
-                        <Badge variant="outline" className="text-[10px]">Title</Badge>
-                        <Badge variant="outline" className="text-[10px]">Handle</Badge>
-                        <Badge variant="outline" className="text-[10px]">Alt</Badge>
+                      <div className="flex-gap">
+                        <Tag type="cyan" size="sm">Title</Tag>
+                        <Tag type="cyan" size="sm">Handle</Tag>
+                        <Tag type="cyan" size="sm">Alt</Tag>
                         {fix.fixes.imageFilename && (
-                          <Badge variant="outline" className="text-[10px]">File</Badge>
+                          <Tag type="cyan" size="sm">File</Tag>
                         )}
                       </div>
                     </div>
                   ))}
                   {appliedFixes.length > 20 && (
-                    <p className="text-muted-foreground text-center text-xs py-1">
+                    <p className="text-secondary text-center text-xs" style={{ padding: '0.25rem' }}>
                       +{appliedFixes.length - 20} more products fixed
                     </p>
                   )}
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </Tile>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Filter className="w-5 h-5" />
-            Filter Issues
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-4">
-            <div className="flex-1 min-w-[200px]">
-              <Input
-                placeholder="Search issues..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                data-testid="input-search-issues"
-              />
-            </div>
-            <Select value={severityFilter} onValueChange={setSeverityFilter}>
-              <SelectTrigger className="w-[150px]" data-testid="select-severity">
-                <SelectValue placeholder="Severity" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Severities</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-                <SelectItem value="warning">Warning</SelectItem>
-                <SelectItem value="info">Info</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="w-[180px]" data-testid="select-type">
-                <SelectValue placeholder="Issue Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                {issueTypes.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {formatIssueType(type)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+      <Tile>
+        <h4 className="section-title flex-gap mb-3">
+          <Filter className="w-5 h-5" />
+          Filter Issues
+        </h4>
+        <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '1rem' }}>
+          <div style={{ flex: 1, minWidth: '200px' }}>
+            <CarbonSearch
+              labelText=""
+              placeholder="Search issues..."
+              value={searchTerm}
+              onChange={(e: any) => setSearchTerm(e.target.value)}
+              data-testid="input-search-issues"
+              size="md"
+            />
           </div>
-        </CardContent>
-      </Card>
+          <div style={{ width: '180px' }}>
+            <Dropdown
+              id="severity-filter"
+              label="Severity"
+              titleText=""
+              items={severityItems}
+              itemToString={(item: any) => item?.text || ''}
+              selectedItem={severityItems.find(i => i.id === severityFilter) || severityItems[0]}
+              onChange={({ selectedItem }: any) => setSeverityFilter(selectedItem?.id || "all")}
+              data-testid="select-severity"
+              size="md"
+            />
+          </div>
+          <div style={{ width: '200px' }}>
+            <Dropdown
+              id="type-filter"
+              label="Issue Type"
+              titleText=""
+              items={typeItems}
+              itemToString={(item: any) => item?.text || ''}
+              selectedItem={typeItems.find(i => i.id === typeFilter) || typeItems[0]}
+              onChange={({ selectedItem }: any) => setTypeFilter(selectedItem?.id || "all")}
+              data-testid="select-type"
+              size="md"
+            />
+          </div>
+        </div>
+      </Tile>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <CardTitle>
-                Issues Found ({filteredIssues?.length || 0})
-              </CardTitle>
-              <CardDescription>
-                {selectedIssueIds.size > 0
-                  ? `${selectedIssueIds.size} issue${selectedIssueIds.size !== 1 ? 's' : ''} selected (${selectedProductIds.length} product${selectedProductIds.length !== 1 ? 's' : ''})`
-                  : "Select issues to fix or resolve them in bulk"}
-              </CardDescription>
-            </div>
-            {selectedIssueIds.size > 0 && (
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleResolveSelected}
-                  disabled={resolveIssueMutation.isPending}
-                  data-testid="button-resolve-selected"
-                >
-                  <CheckCircle className="w-4 h-4 mr-1" />
-                  Resolve Selected
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleFixSelected}
-                  disabled={bulkFixing}
-                  data-testid="button-fix-selected"
-                >
-                  <Wand2 className="w-4 h-4 mr-1" />
-                  Fix Selected ({selectedProductIds.length})
-                </Button>
-              </div>
-            )}
+      <Tile>
+        <div className="flex-between mb-3">
+          <div>
+            <h4 className="section-title">
+              Issues Found ({filteredIssues?.length || 0})
+            </h4>
+            <p className="text-secondary text-sm">
+              {selectedIssueIds.size > 0
+                ? `${selectedIssueIds.size} issue${selectedIssueIds.size !== 1 ? 's' : ''} selected (${selectedProductIds.length} product${selectedProductIds.length !== 1 ? 's' : ''})`
+                : "Select issues to fix or resolve them in bulk"}
+            </p>
           </div>
-        </CardHeader>
-        <CardContent>
-          {issuesLoading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-24 w-full" />
-              ))}
-            </div>
-          ) : filteredIssues && filteredIssues.length > 0 ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 pb-2 border-b">
-                <Checkbox
-                  checked={filteredIssues.length > 0 && selectedIssueIds.size === filteredIssues.length}
-                  onCheckedChange={toggleSelectAll}
-                  data-testid="checkbox-select-all"
-                />
-                <span className="text-sm text-muted-foreground">
-                  Select All ({filteredIssues.length})
-                </span>
-              </div>
-              {filteredIssues.map((issue) => (
-                <div
-                  key={issue.id}
-                  className={`p-4 border rounded-md hover-elevate ${selectedIssueIds.has(issue.id) ? "border-primary bg-primary/5" : ""}`}
-                  data-testid={`issue-${issue.id}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <Checkbox
-                        checked={selectedIssueIds.has(issue.id)}
-                        onCheckedChange={() => toggleIssueSelection(issue.id)}
-                        className="mt-1"
-                        data-testid={`checkbox-issue-${issue.id}`}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          {getSeverityIcon(issue.severity)}
-                          <span className="font-medium truncate">
-                            {issue.resourceTitle || "Unknown Product"}
-                          </span>
-                          {getSeverityBadge(issue.severity)}
-                          <Badge variant="outline">
-                            {formatIssueType(issue.issueType)}
-                          </Badge>
-                        </div>
-                        <p className="text-sm text-muted-foreground mb-2">
-                          {issue.message}
-                        </p>
-                        {issue.currentValue && (
-                          <div className="text-xs bg-muted p-2 rounded-md mb-2 overflow-hidden">
-                            <span className="font-medium">Current: </span>
-                            <span className="break-all">{issue.currentValue}</span>
-                          </div>
-                        )}
-                        {issue.recommendation && (
-                          <div className="text-xs text-primary">
-                            <span className="font-medium">Recommendation: </span>
-                            {issue.recommendation}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => resolveIssueMutation.mutate(issue.id)}
-                      disabled={resolveIssueMutation.isPending}
-                      data-testid={`button-resolve-${issue.id}`}
-                    >
-                      <CheckCircle className="w-4 h-4 mr-1" />
-                      Resolve
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8">
-              <CheckCircle className="w-12 h-12 mx-auto text-primary mb-4" />
-              <h3 className="text-lg font-medium mb-2">
-                {issues?.length === 0
-                  ? "No Issues Found"
-                  : "No Matching Issues"}
-              </h3>
-              <p className="text-muted-foreground">
-                {issues?.length === 0
-                  ? "Run an audit to check your products for SEO issues."
-                  : "Try adjusting your filters to see more issues."}
-              </p>
+          {selectedIssueIds.size > 0 && (
+            <div className="flex-gap">
+              <Button
+                kind="secondary"
+                size="sm"
+                onClick={handleResolveSelected}
+                disabled={resolveIssueMutation.isPending}
+                data-testid="button-resolve-selected"
+                renderIcon={() => <CheckCircle className="w-4 h-4" />}
+              >
+                Resolve Selected
+              </Button>
+              <Button
+                kind="primary"
+                size="sm"
+                onClick={handleFixSelected}
+                disabled={bulkFixing}
+                data-testid="button-fix-selected"
+                renderIcon={() => <Wand2 className="w-4 h-4" />}
+              >
+                Fix Selected ({selectedProductIds.length})
+              </Button>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+
+        {issuesLoading ? (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <SkeletonText key={i} paragraph lineCount={3} />
+            ))}
+          </div>
+        ) : filteredIssues && filteredIssues.length > 0 ? (
+          <div className="space-y-4">
+            <div className="flex-gap" style={{ paddingBottom: '0.5rem', borderBottom: '1px solid var(--cds-border-subtle)' }}>
+              <Checkbox
+                id="select-all-issues"
+                labelText={`Select All (${filteredIssues.length})`}
+                checked={filteredIssues.length > 0 && selectedIssueIds.size === filteredIssues.length}
+                onChange={() => toggleSelectAll()}
+                data-testid="checkbox-select-all"
+              />
+            </div>
+            {filteredIssues.map((issue) => (
+              <div
+                key={issue.id}
+                style={{
+                  padding: '1rem',
+                  border: `1px solid ${selectedIssueIds.has(issue.id) ? 'var(--cds-interactive)' : 'var(--cds-border-subtle)'}`,
+                  borderRadius: '4px',
+                  background: selectedIssueIds.has(issue.id) ? 'var(--cds-layer-selected)' : undefined,
+                }}
+                data-testid={`issue-${issue.id}`}
+              >
+                <div className="flex-between" style={{ alignItems: 'flex-start' }}>
+                  <div className="flex-gap" style={{ alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                    <Checkbox
+                      id={`issue-checkbox-${issue.id}`}
+                      labelText=""
+                      checked={selectedIssueIds.has(issue.id)}
+                      onChange={() => toggleIssueSelection(issue.id)}
+                      data-testid={`checkbox-issue-${issue.id}`}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="flex-gap" style={{ flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                        {getSeverityIcon(issue.severity)}
+                        <span className="font-medium truncate">
+                          {issue.resourceTitle || "Unknown Product"}
+                        </span>
+                        {getSeverityTag(issue.severity)}
+                        <Tag type="cyan" size="sm">
+                          {formatIssueType(issue.issueType)}
+                        </Tag>
+                      </div>
+                      <p className="text-secondary text-sm mb-2">
+                        {issue.message}
+                      </p>
+                      {issue.currentValue && (
+                        <div style={{ fontSize: '0.75rem', background: 'var(--cds-layer-02)', padding: '0.5rem', borderRadius: '4px', marginBottom: '0.5rem', overflow: 'hidden' }}>
+                          <span className="font-medium">Current: </span>
+                          <span style={{ wordBreak: 'break-all' }}>{issue.currentValue}</span>
+                        </div>
+                      )}
+                      {issue.recommendation && (
+                        <div style={{ fontSize: '0.75rem', color: 'var(--cds-interactive)' }}>
+                          <span className="font-medium">Recommendation: </span>
+                          {issue.recommendation}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <Button
+                    kind="ghost"
+                    size="sm"
+                    onClick={() => resolveIssueMutation.mutate(issue.id)}
+                    disabled={resolveIssueMutation.isPending}
+                    data-testid={`button-resolve-${issue.id}`}
+                    renderIcon={() => <CheckCircle className="w-4 h-4" />}
+                  >
+                    Resolve
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <CheckCircle />
+            <h3>
+              {issues?.length === 0
+                ? "No Issues Found"
+                : "No Matching Issues"}
+            </h3>
+            <p>
+              {issues?.length === 0
+                ? "Run an audit to check your products for SEO issues."
+                : "Try adjusting your filters to see more issues."}
+            </p>
+          </div>
+        )}
+      </Tile>
     </div>
   );
 }
@@ -821,23 +844,23 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
 
   if (fixes) {
     return (
-      <div className="mt-2 space-y-2 border rounded-md p-3 bg-muted/30">
-        <div className="text-xs font-medium text-muted-foreground flex items-center gap-1">
+      <div style={{ marginTop: '0.5rem', border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem', background: 'var(--cds-layer-02)' }}>
+        <div className="text-secondary text-xs flex-gap mb-2">
           <Wand2 className="w-3 h-3" /> AI Suggestions
         </div>
         {Object.entries(fixes).map(([field, fix]) => (
-          <div key={field} className="space-y-1">
-            <div className="text-xs font-medium capitalize">{field === "imageAlt" ? "Image Alt Text" : field === "imageFilename" ? "Image Filename" : field}</div>
-            <div className="text-xs text-muted-foreground line-through">{fix.before || "(empty)"}</div>
-            <div className="text-xs text-foreground">{fix.after}</div>
+          <div key={field} style={{ marginBottom: '0.5rem' }}>
+            <div className="text-xs font-medium" style={{ textTransform: 'capitalize' }}>{field === "imageAlt" ? "Image Alt Text" : field === "imageFilename" ? "Image Filename" : field}</div>
+            <div className="text-xs text-secondary" style={{ textDecoration: 'line-through' }}>{fix.before || "(empty)"}</div>
+            <div className="text-xs">{fix.after}</div>
           </div>
         ))}
-        <div className="flex gap-2 pt-1">
-          <Button size="sm" onClick={apply} disabled={applying} data-testid={`button-apply-fix-${productId}`}>
-            {applying ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <CheckCircle className="w-3 h-3 mr-1" />}
+        <div className="flex-gap mt-2">
+          <Button kind="primary" size="sm" onClick={apply} disabled={applying} data-testid={`button-apply-fix-${productId}`}>
+            {applying ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <CheckCircle className="w-3 h-3 mr-2" />}
             {applying ? "Applying..." : "Apply to Shopify"}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => setFixes(null)} data-testid={`button-cancel-fix-${productId}`}>
+          <Button kind="secondary" size="sm" onClick={() => setFixes(null)} data-testid={`button-cancel-fix-${productId}`}>
             Cancel
           </Button>
         </div>
@@ -847,54 +870,46 @@ function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onAppli
 
   return (
     <Button
-      variant="outline"
-      size={size}
+      kind="tertiary"
+      size="sm"
       onClick={generate}
       disabled={generating}
       data-testid={`button-ai-fix-${productId}`}
     >
-      {generating ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Wand2 className="w-3 h-3 mr-1" />}
+      {generating ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Wand2 className="w-3 h-3 mr-2" />}
       {generating ? (progress.total > 0 ? `${progress.current}/${progress.total}` : "Starting...") : label}
     </Button>
   );
 }
 
 function GradeBadge({ grade }: { grade: string }) {
-  const colors: Record<string, string> = {
-    A: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-    B: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-    C: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200",
-    D: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200",
-    F: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
-  };
   return (
-    <span className={`inline-flex items-center justify-center w-8 h-8 rounded-md font-bold text-sm ${colors[grade] || ""}`} data-testid={`badge-grade-${grade}`}>
+    <span className={`seo-grade grade-${grade}`} data-testid={`badge-grade-${grade}`}>
       {grade}
     </span>
   );
 }
 
 function ScoreBar({ score, label }: { score: number; label: string }) {
-  const color = score >= 80 ? "bg-green-500" : score >= 60 ? "bg-yellow-500" : score >= 40 ? "bg-orange-500" : "bg-red-500";
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-xs text-muted-foreground w-20 shrink-0">{label}</span>
-      <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${score}%` }} />
+    <div className="flex-gap" style={{ gap: '0.5rem' }}>
+      <span className="text-xs text-secondary" style={{ width: '80px', flexShrink: 0 }}>{label}</span>
+      <div style={{ flex: 1 }}>
+        <ProgressBar value={score} label={label} hideLabel size="small" />
       </div>
-      <span className="text-xs font-medium w-8 text-right">{score}</span>
+      <span className="text-xs font-medium" style={{ width: '32px', textAlign: 'right' }}>{score}</span>
     </div>
   );
 }
 
 function ErrorState({ message }: { message: string }) {
   return (
-    <Card>
-      <CardContent className="p-6 text-center">
-        <AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" />
-        <p className="text-sm text-muted-foreground">{message}</p>
-      </CardContent>
-    </Card>
+    <Tile>
+      <div className="empty-state">
+        <AlertTriangle style={{ color: 'var(--cds-support-error)' }} />
+        <p className="text-sm text-secondary">{message}</p>
+      </div>
+    </Tile>
   );
 }
 
@@ -944,131 +959,138 @@ function ScoresTab() {
     });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div>;
-  if (isError) return <Card><CardContent className="p-6 text-center"><AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" /><p className="text-sm text-muted-foreground">Failed to load SEO scores. Please try again later.</p></CardContent></Card>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={3} />)}</div>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load SEO scores. Please try again later.</p></div></Tile>;
 
   const summary = data?.summary;
   const avgGrade = (summary?.averageScore || 0) >= 90 ? "A" : (summary?.averageScore || 0) >= 75 ? "B" : (summary?.averageScore || 0) >= 60 ? "C" : (summary?.averageScore || 0) >= 40 ? "D" : "F";
 
+  const gradeItems = [
+    { id: "all", text: "All Grades" },
+    ...["A", "B", "C", "D", "F"].map(g => ({ id: g, text: `Grade ${g}` })),
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Average Score</div>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-2xl font-bold" data-testid="text-avg-score">{summary?.averageScore || 0}</span>
-              <GradeBadge grade={avgGrade} />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
+        <Tile>
+          <div className="text-secondary text-sm">Average Score</div>
+          <div className="flex-gap mt-1">
+            <span style={{ fontSize: '1.5rem', fontWeight: 700 }} data-testid="text-avg-score">{summary?.averageScore || 0}</span>
+            <GradeBadge grade={avgGrade} />
+          </div>
+        </Tile>
         {["A", "B", "C", "D", "F"].map(g => (
-          <Card key={g}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <GradeBadge grade={g} />
-                <span className="text-xl font-bold" data-testid={`text-grade-count-${g}`}>{summary?.gradeDistribution?.[g] || 0}</span>
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {g === "A" ? "Excellent" : g === "B" ? "Good" : g === "C" ? "Average" : g === "D" ? "Poor" : "Failing"}
-              </div>
-            </CardContent>
-          </Card>
+          <Tile key={g}>
+            <div className="flex-between">
+              <GradeBadge grade={g} />
+              <span style={{ fontSize: '1.25rem', fontWeight: 700 }} data-testid={`text-grade-count-${g}`}>{summary?.gradeDistribution?.[g] || 0}</span>
+            </div>
+            <div className="text-xs text-secondary mt-1">
+              {g === "A" ? "Excellent" : g === "B" ? "Good" : g === "C" ? "Average" : g === "D" ? "Poor" : "Failing"}
+            </div>
+          </Tile>
         ))}
       </div>
 
       {topIssues.length > 0 && (
-        <Card data-testid="text-top-issues">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4" /> Top Issues
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {topIssues.map(([issue, count]) => (
-                <div key={issue} className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-sm">{issue}</span>
-                  <Badge variant="outline" className="text-xs">{count} product{count !== 1 ? "s" : ""}</Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <Tile data-testid="text-top-issues">
+          <h4 className="section-title flex-gap mb-2">
+            <AlertTriangle className="w-4 h-4" /> Top Issues
+          </h4>
+          <div className="space-y-4">
+            {topIssues.map(([issue, count]) => (
+              <div key={issue} className="flex-between">
+                <span className="text-sm">{issue}</span>
+                <Tag type="cyan" size="sm">{count} product{count !== 1 ? "s" : ""}</Tag>
+              </div>
+            ))}
+          </div>
+        </Tile>
       )}
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-scores" />
+      <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div style={{ flex: 1, minWidth: '200px' }}>
+          <CarbonSearch
+            labelText=""
+            placeholder="Search products..."
+            value={search}
+            onChange={(e: any) => setSearch(e.target.value)}
+            data-testid="input-search-scores"
+            size="md"
+          />
         </div>
-        <Select value={gradeFilter} onValueChange={setGradeFilter}>
-          <SelectTrigger className="w-[140px]" data-testid="select-grade-filter">
-            <SelectValue placeholder="All Grades" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Grades</SelectItem>
-            {["A", "B", "C", "D", "F"].map(g => <SelectItem key={g} value={g}>Grade {g}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <div style={{ width: '180px' }}>
+          <Dropdown
+            id="grade-filter"
+            label="All Grades"
+            titleText=""
+            items={gradeItems}
+            itemToString={(item: any) => item?.text || ''}
+            selectedItem={gradeItems.find(i => i.id === gradeFilter) || gradeItems[0]}
+            onChange={({ selectedItem }: any) => setGradeFilter(selectedItem?.id || "all")}
+            data-testid="select-grade-filter"
+            size="md"
+          />
+        </div>
       </div>
 
-      <div className="text-sm text-muted-foreground">{filtered.length} products</div>
+      <div className="text-sm text-secondary">{filtered.length} products</div>
 
-      <div className="space-y-2">
+      <div className="space-y-4">
         {filtered.map(score => (
-          <Card key={score.productId}>
-            <CardContent className="p-4">
-              <div className="flex items-start gap-3">
-                <GradeBadge grade={score.grade} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h4 className="font-medium text-sm truncate" data-testid={`text-product-title-${score.productId}`}>{score.title}</h4>
-                    <span className="text-sm font-bold">{score.overallScore}/100</span>
-                  </div>
-                  <Progress value={score.overallScore} className="mt-2 h-2" />
-                  <div className="flex items-center gap-2 mt-2 flex-wrap">
-                    <AiFixButton productId={score.productId} fields={["title", "description", "imageAlt"]} label="AI Fix" />
-                    <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => toggleExpand(score.productId)} data-testid={`button-expand-${score.productId}`}>
-                      {expanded.has(score.productId) ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
-                      {expanded.has(score.productId) ? "Less" : "Details"}
-                    </Button>
-                  </div>
-                  {expanded.has(score.productId) && (
-                    <div className="mt-3 space-y-3">
-                      <div className="space-y-1.5">
-                        <ScoreBar score={score.breakdown.titleScore} label="Title" />
-                        <ScoreBar score={score.breakdown.descriptionScore} label="Description" />
-                        <ScoreBar score={score.breakdown.imageScore} label="Images" />
-                        <ScoreBar score={score.breakdown.handleScore} label="URL Handle" />
-                        <ScoreBar score={score.breakdown.contentQuality} label="Content" />
-                      </div>
-                      {score.issues.length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium text-muted-foreground mb-1">Issues</div>
-                          <div className="flex flex-wrap gap-1">
-                            {score.issues.map((issue, i) => (
-                              <Badge key={i} variant="outline" className="text-xs">{issue}</Badge>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {score.strengths.length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium text-muted-foreground mb-1">Strengths</div>
-                          <div className="flex flex-wrap gap-1">
-                            {score.strengths.map((s, i) => (
-                              <Badge key={i} variant="secondary" className="text-xs">{s}</Badge>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
+          <Tile key={score.productId}>
+            <div className="flex-gap" style={{ alignItems: 'flex-start', gap: '0.75rem' }}>
+              <GradeBadge grade={score.grade} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="flex-between">
+                  <h4 className="font-medium text-sm truncate" data-testid={`text-product-title-${score.productId}`}>{score.title}</h4>
+                  <span className="text-sm font-semibold">{score.overallScore}/100</span>
                 </div>
+                <div className="mt-2">
+                  <ProgressBar value={score.overallScore} label="Score" hideLabel size="small" />
+                </div>
+                <div className="flex-gap mt-2">
+                  <AiFixButton productId={score.productId} fields={["title", "description", "imageAlt"]} label="AI Fix" />
+                  <Button kind="ghost" size="sm" onClick={() => toggleExpand(score.productId)} data-testid={`button-expand-${score.productId}`}>
+                    {expanded.has(score.productId) ? <ChevronUp className="w-3 h-3 mr-2" /> : <ChevronDown className="w-3 h-3 mr-2" />}
+                    {expanded.has(score.productId) ? "Less" : "Details"}
+                  </Button>
+                </div>
+                {expanded.has(score.productId) && (
+                  <div className="mt-3 space-y-4">
+                    <div>
+                      <ScoreBar score={score.breakdown.titleScore} label="Title" />
+                      <ScoreBar score={score.breakdown.descriptionScore} label="Description" />
+                      <ScoreBar score={score.breakdown.imageScore} label="Images" />
+                      <ScoreBar score={score.breakdown.handleScore} label="URL Handle" />
+                      <ScoreBar score={score.breakdown.contentQuality} label="Content" />
+                    </div>
+                    {score.issues.length > 0 && (
+                      <div>
+                        <div className="text-xs font-medium text-secondary mb-1">Issues</div>
+                        <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                          {score.issues.map((issue, i) => (
+                            <Tag key={i} type="cyan" size="sm">{issue}</Tag>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {score.strengths.length > 0 && (
+                      <div>
+                        <div className="text-xs font-medium text-secondary mb-1">Strengths</div>
+                        <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                          {score.strengths.map((s, i) => (
+                            <Tag key={i} type="green" size="sm">{s}</Tag>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Tile>
         ))}
       </div>
     </div>
@@ -1107,141 +1129,137 @@ function KeywordsTab() {
     toast({ title: "Copied", description: "Suggested title copied to clipboard" });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
-  if (isError) return <Card><CardContent className="p-6 text-center"><AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" /><p className="text-sm text-muted-foreground">Failed to load keyword data.</p></CardContent></Card>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load keyword data.</p></div></Tile>;
 
   const summary = data?.summary;
-  const kwScoreColor = (summary?.avgKeywordScore || 0) >= 70 ? "text-green-600 dark:text-green-400" : (summary?.avgKeywordScore || 0) >= 40 ? "text-yellow-600 dark:text-yellow-400" : "text-red-600 dark:text-red-400";
+
+  const sortItems = [
+    { id: "worst", text: "Worst Score First" },
+    { id: "best", text: "Best Score First" },
+  ];
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Avg Keyword Score</div>
-            <div className={`text-2xl font-bold mt-1 ${kwScoreColor}`} data-testid="text-avg-kw-score">{summary?.avgKeywordScore || 0}</div>
-            <Progress value={summary?.avgKeywordScore || 0} className="mt-2 h-1.5" />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Products Analyzed</div>
-            <div className="text-2xl font-bold mt-1" data-testid="text-keyword-count">{summary?.totalProducts || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Keyword Stuffing</div>
-            <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">{summary?.withStuffing || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Missing Title Keywords</div>
-            <div className="text-2xl font-bold mt-1 text-yellow-600 dark:text-yellow-400">{summary?.missingTitleKeywords || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Avg Word Count</div>
-            <div className="text-2xl font-bold mt-1">{summary?.avgWordCount || 0}</div>
-          </CardContent>
-        </Card>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <Tile>
+          <div className="text-sm text-secondary">Avg Keyword Score</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-avg-kw-score">{summary?.avgKeywordScore || 0}</div>
+          <div className="mt-2">
+            <ProgressBar value={summary?.avgKeywordScore || 0} label="Keyword Score" hideLabel size="small" />
+          </div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Products Analyzed</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-keyword-count">{summary?.totalProducts || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Keyword Stuffing</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.withStuffing || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Missing Title Keywords</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingTitleKeywords || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Avg Word Count</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.avgWordCount || 0}</div>
+        </Tile>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-keywords" />
+      <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div style={{ flex: 1, minWidth: '200px' }}>
+          <CarbonSearch
+            labelText=""
+            placeholder="Search products..."
+            value={search}
+            onChange={(e: any) => setSearch(e.target.value)}
+            data-testid="input-search-keywords"
+            size="md"
+          />
         </div>
-        <Select value={sortOrder} onValueChange={setSortOrder}>
-          <SelectTrigger className="w-[180px]" data-testid="select-keyword-sort">
-            <SelectValue placeholder="Sort by score" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="worst">Worst Score First</SelectItem>
-            <SelectItem value="best">Best Score First</SelectItem>
-          </SelectContent>
-        </Select>
+        <div style={{ width: '200px' }}>
+          <Dropdown
+            id="keyword-sort"
+            label="Sort by score"
+            titleText=""
+            items={sortItems}
+            itemToString={(item: any) => item?.text || ''}
+            selectedItem={sortItems.find(i => i.id === sortOrder) || sortItems[0]}
+            onChange={({ selectedItem }: any) => setSortOrder(selectedItem?.id || "worst")}
+            data-testid="select-keyword-sort"
+            size="md"
+          />
+        </div>
       </div>
 
-      <div className="space-y-2">
-        {filtered.slice(0, 50).map(item => {
-          const scoreColor = item.keywordScore >= 70 ? "text-green-600 dark:text-green-400" : item.keywordScore >= 40 ? "text-yellow-600 dark:text-yellow-400" : "text-red-600 dark:text-red-400";
-          const barColor = item.keywordScore >= 70 ? "bg-green-500" : item.keywordScore >= 40 ? "bg-yellow-500" : "bg-red-500";
-          return (
-            <Card key={item.productId}>
-              <CardContent className="p-4">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <h4 className="font-medium text-sm truncate flex-1">{item.title}</h4>
-                  <div className="flex items-center gap-2">
-                    <span className={`text-sm font-bold ${scoreColor}`}>{item.keywordScore}</span>
-                    <span className="text-xs text-muted-foreground">{item.wordCount} words</span>
-                    {item.keywordStuffing.length > 0 && <Badge variant="destructive" className="text-xs">Stuffing</Badge>}
-                    <AiFixButton productId={item.productId} fields={["title", "description"]} label="AI Fix" />
-                    <Button variant="ghost" size="icon" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`}>
-                      {expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                    </Button>
-                  </div>
-                </div>
-                <div className="mt-1.5 h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${item.keywordScore}%` }} />
-                </div>
-                {expanded.has(item.productId) && (
-                  <div className="mt-3 space-y-3">
-                    {item.suggestedTitle && (
-                      <div className="flex items-start gap-2 bg-muted/50 dark:bg-muted/30 rounded-md p-3">
-                        <Wand2 className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-medium text-muted-foreground mb-1">Suggested Title</div>
-                          <div className="text-sm">{item.suggestedTitle}</div>
-                        </div>
-                        <Button variant="ghost" size="icon" onClick={() => copyTitle(item.suggestedTitle!, item.productId)} data-testid={`button-copy-title-${item.productId}`}>
-                          <Copy className="w-3 h-3" />
-                        </Button>
-                      </div>
-                    )}
-                    <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
-                      <div>
-                        <div className="text-xs font-medium mb-1">Top Keywords</div>
-                        <div className="space-y-1">
-                          {item.keywords.slice(0, 8).map(kw => (
-                            <div key={kw.word} className="flex items-center justify-between text-xs">
-                              <span className="flex items-center gap-1">
-                                <span className="font-mono">{kw.word}</span>
-                                {kw.inTitle && <Badge variant="secondary" className="text-[10px]">title</Badge>}
-                                {kw.inHandle && <Badge variant="secondary" className="text-[10px]">url</Badge>}
-                              </span>
-                              <span className="text-muted-foreground">{kw.count}x ({kw.density}%)</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        {item.missingFromTitle.length > 0 && (
-                          <div>
-                            <div className="text-xs font-medium mb-1 text-yellow-600 dark:text-yellow-400">Missing from Title</div>
-                            <div className="flex flex-wrap gap-1">
-                              {item.missingFromTitle.map(w => <Badge key={w} variant="outline" className="text-xs">{w}</Badge>)}
-                            </div>
-                          </div>
-                        )}
-                        {item.keywordStuffing.length > 0 && (
-                          <div>
-                            <div className="text-xs font-medium mb-1 text-destructive">Over-used Keywords (&gt;3%)</div>
-                            <div className="flex flex-wrap gap-1">
-                              {item.keywordStuffing.map(w => <Badge key={w} variant="destructive" className="text-xs">{w}</Badge>)}
-                            </div>
-                          </div>
-                        )}
-                      </div>
+      <div className="space-y-4">
+        {filtered.slice(0, 50).map(item => (
+          <Tile key={item.productId}>
+            <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+              <h4 className="font-medium text-sm truncate" style={{ flex: 1 }}>{item.title}</h4>
+              <div className="flex-gap">
+                <span className="text-sm font-semibold">{item.keywordScore}</span>
+                <span className="text-xs text-secondary">{item.wordCount} words</span>
+                {item.keywordStuffing.length > 0 && <Tag type="red" size="sm">Stuffing</Tag>}
+                <AiFixButton productId={item.productId} fields={["title", "description"]} label="AI Fix" />
+                <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} iconDescription="Toggle details" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`} />
+              </div>
+            </div>
+            <div className="mt-2">
+              <ProgressBar value={item.keywordScore} label="Score" hideLabel size="small" />
+            </div>
+            {expanded.has(item.productId) && (
+              <div className="mt-3 space-y-4">
+                {item.suggestedTitle && (
+                  <div className="flex-gap" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.75rem' }}>
+                    <Wand2 className="w-4 h-4" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="text-xs font-medium text-secondary mb-1">Suggested Title</div>
+                      <div className="text-sm">{item.suggestedTitle}</div>
                     </div>
+                    <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy title" onClick={() => copyTitle(item.suggestedTitle!, item.productId)} data-testid={`button-copy-title-${item.productId}`} />
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          );
-        })}
+                <div className="two-column-grid">
+                  <div>
+                    <div className="text-xs font-medium mb-1">Top Keywords</div>
+                    <div>
+                      {item.keywords.slice(0, 8).map(kw => (
+                        <div key={kw.word} className="flex-between text-xs" style={{ padding: '2px 0' }}>
+                          <span className="flex-gap">
+                            <span style={{ fontFamily: 'monospace' }}>{kw.word}</span>
+                            {kw.inTitle && <Tag type="warm-gray" size="sm">title</Tag>}
+                            {kw.inHandle && <Tag type="warm-gray" size="sm">url</Tag>}
+                          </span>
+                          <span className="text-secondary">{kw.count}x ({kw.density}%)</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-4">
+                    {item.missingFromTitle.length > 0 && (
+                      <div>
+                        <div className="text-xs font-medium mb-1" style={{ color: 'var(--cds-support-warning)' }}>Missing from Title</div>
+                        <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                          {item.missingFromTitle.map(w => <Tag key={w} type="cyan" size="sm">{w}</Tag>)}
+                        </div>
+                      </div>
+                    )}
+                    {item.keywordStuffing.length > 0 && (
+                      <div>
+                        <div className="text-xs font-medium mb-1" style={{ color: 'var(--cds-support-error)' }}>Over-used Keywords (&gt;3%)</div>
+                        <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                          {item.keywordStuffing.map(w => <Tag key={w} type="red" size="sm">{w}</Tag>)}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </Tile>
+        ))}
       </div>
     </div>
   );
@@ -1254,43 +1272,50 @@ function ContentCheckTab() {
     supplierUrls: Array<{ productId: string; title: string; urls: string[] }>;
   }>({ queryKey: ["/api/seo-tools/duplicate-content"] });
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load content analysis." />;
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 grid-cols-3">
-        <Card><CardContent className="p-4"><div className="flex items-center gap-2"><FileText className="w-4 h-4 text-destructive" /><span className="text-sm text-muted-foreground">Duplicate Groups</span></div><div className="text-2xl font-bold mt-1" data-testid="text-duplicate-groups">{data?.groups.length || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-yellow-500" /><span className="text-sm text-muted-foreground">Thin Content</span></div><div className="text-2xl font-bold mt-1">{data?.thinContent.length || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="flex items-center gap-2"><Shield className="w-4 h-4 text-red-500" /><span className="text-sm text-muted-foreground">Supplier URLs</span></div><div className="text-2xl font-bold mt-1">{data?.supplierUrls.length || 0}</div></CardContent></Card>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        <Tile>
+          <div className="flex-gap"><FileText className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} /><span className="text-sm text-secondary">Duplicate Groups</span></div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-duplicate-groups">{data?.groups.length || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="flex-gap"><AlertTriangle className="w-4 h-4" style={{ color: 'var(--cds-support-warning)' }} /><span className="text-sm text-secondary">Thin Content</span></div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.thinContent.length || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="flex-gap"><Shield className="w-4 h-4" style={{ color: 'var(--cds-support-error)' }} /><span className="text-sm text-secondary">Supplier URLs</span></div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.supplierUrls.length || 0}</div>
+        </Tile>
       </div>
 
       {(data?.groups.length || 0) > 0 && (
         <div>
           <h3 className="text-sm font-semibold mb-2">Duplicate Content Groups</h3>
-          <div className="space-y-2">
+          <div className="space-y-4">
             {data!.groups.map((group, gi) => (
-              <Card key={gi}>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Badge variant="destructive" className="text-xs">{group.similarity}% similar</Badge>
-                    <span className="text-xs text-muted-foreground">{group.products.length} products</span>
-                  </div>
-                  <div className="space-y-2">
-                    {group.products.map(p => (
-                      <div key={p.productId} className="pl-3 border-l-2 border-muted">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <div className="flex-1 min-w-0">
-                            <div className="font-medium text-sm">{p.title}</div>
-                            <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{p.descriptionPreview}</div>
-                          </div>
-                          <AiFixButton productId={p.productId} fields={["description"]} label="Rewrite" />
+              <Tile key={gi}>
+                <div className="flex-gap mb-2">
+                  <Tag type="red" size="sm">{group.similarity}% similar</Tag>
+                  <span className="text-xs text-secondary">{group.products.length} products</span>
+                </div>
+                <div className="space-y-4">
+                  {group.products.map(p => (
+                    <div key={p.productId} style={{ paddingLeft: '0.75rem', borderLeft: '2px solid var(--cds-border-subtle)' }}>
+                      <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div className="font-medium text-sm">{p.title}</div>
+                          <div className="text-xs text-secondary mt-1" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.descriptionPreview}</div>
                         </div>
+                        <AiFixButton productId={p.productId} fields={["description"]} label="Rewrite" />
                       </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+                    </div>
+                  ))}
+                </div>
+              </Tile>
             ))}
           </div>
         </div>
@@ -1299,22 +1324,20 @@ function ContentCheckTab() {
       {(data?.thinContent.length || 0) > 0 && (
         <div>
           <h3 className="text-sm font-semibold mb-2">Thin Content</h3>
-          <div className="space-y-1">
+          <div className="space-y-4">
             {data!.thinContent.map(item => (
-              <Card key={item.productId}>
-                <CardContent className="p-3">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div>
-                      <div className="font-medium text-sm">{item.title}</div>
-                      <div className="text-xs text-muted-foreground">{item.reason}</div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="outline" className="text-xs">{item.wordCount} words</Badge>
-                      <AiFixButton productId={item.productId} fields={["description"]} label="AI Fix" />
-                    </div>
+              <Tile key={item.productId}>
+                <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                  <div>
+                    <div className="font-medium text-sm">{item.title}</div>
+                    <div className="text-xs text-secondary">{item.reason}</div>
                   </div>
-                </CardContent>
-              </Card>
+                  <div className="flex-gap">
+                    <Tag type="cyan" size="sm">{item.wordCount} words</Tag>
+                    <AiFixButton productId={item.productId} fields={["description"]} label="AI Fix" />
+                  </div>
+                </div>
+              </Tile>
             ))}
           </div>
         </div>
@@ -1323,35 +1346,33 @@ function ContentCheckTab() {
       {(data?.supplierUrls.length || 0) > 0 && (
         <div>
           <h3 className="text-sm font-semibold mb-2">Supplier URLs Detected</h3>
-          <div className="space-y-1">
+          <div className="space-y-4">
             {data!.supplierUrls.map(item => (
-              <Card key={item.productId}>
-                <CardContent className="p-3">
-                  <div className="font-medium text-sm">{item.title}</div>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {item.urls.map((url, i) => (
-                      <Badge key={i} variant="destructive" className="text-xs font-mono break-all">{url.substring(0, 60)}...</Badge>
-                    ))}
-                  </div>
-                  <div className="flex items-start gap-1.5 mt-2 text-xs text-yellow-600 dark:text-yellow-400">
-                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
-                    <span>Remove supplier URLs before publishing</span>
-                  </div>
-                </CardContent>
-              </Card>
+              <Tile key={item.productId}>
+                <div className="font-medium text-sm">{item.title}</div>
+                <div className="flex-gap mt-1" style={{ flexWrap: 'wrap' }}>
+                  {item.urls.map((url, i) => (
+                    <Tag key={i} type="red" size="sm" style={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>{url.substring(0, 60)}...</Tag>
+                  ))}
+                </div>
+                <div className="flex-gap mt-2 text-xs" style={{ color: 'var(--cds-support-warning)' }}>
+                  <AlertTriangle className="w-3 h-3" style={{ flexShrink: 0 }} />
+                  <span>Remove supplier URLs before publishing</span>
+                </div>
+              </Tile>
             ))}
           </div>
         </div>
       )}
 
       {!data?.groups.length && !data?.thinContent.length && !data?.supplierUrls.length && (
-        <Card>
-          <CardContent className="p-8 text-center">
-            <CheckCircle className="w-12 h-12 mx-auto text-green-500 mb-3" />
-            <h3 className="font-medium">No Content Issues Found</h3>
-            <p className="text-sm text-muted-foreground mt-1">Your product content looks unique and well-written.</p>
-          </CardContent>
-        </Card>
+        <Tile>
+          <div className="empty-state">
+            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <h3>No Content Issues Found</h3>
+            <p>Your product content looks unique and well-written.</p>
+          </div>
+        </Tile>
       )}
     </div>
   );
@@ -1381,7 +1402,7 @@ function StructuredDataTab() {
     toast({ title: "Copied", description: "Schema markup copied to clipboard" });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load structured data." />;
 
   const avgScore = filtered.length > 0 ? Math.round(filtered.reduce((s, d) => s + d.score, 0) / filtered.length) : 0;
@@ -1389,51 +1410,49 @@ function StructuredDataTab() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-3">
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Average Completeness</div><div className="text-2xl font-bold mt-1">{avgScore}%</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Complete Schema</div><div className="text-2xl font-bold mt-1 text-green-600">{fullSchema}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Incomplete</div><div className="text-2xl font-bold mt-1 text-yellow-600">{filtered.length - fullSchema}</div></CardContent></Card>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        <Tile><div className="text-sm text-secondary">Average Completeness</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{avgScore}%</div></Tile>
+        <Tile><div className="text-sm text-secondary">Complete Schema</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{fullSchema}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Incomplete</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{filtered.length - fullSchema}</div></Tile>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-schema" />
-      </div>
+      <CarbonSearch
+        labelText=""
+        placeholder="Search products..."
+        value={search}
+        onChange={(e: any) => setSearch(e.target.value)}
+        data-testid="input-search-schema"
+        size="md"
+      />
 
-      <div className="space-y-2">
+      <div className="space-y-4">
         {filtered.slice(0, 50).map(item => (
-          <Card key={item.productId}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className={`w-2 h-2 rounded-full shrink-0 ${item.score === 100 ? "bg-green-500" : item.score >= 67 ? "bg-yellow-500" : "bg-red-500"}`} />
-                  <h4 className="font-medium text-sm truncate">{item.title}</h4>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">{item.score}%</span>
-                  {item.missingFields.length > 0 && (
-                    <Badge variant="outline" className="text-xs">{item.missingFields.length} missing</Badge>
-                  )}
-                  <Button variant="ghost" size="icon" onClick={() => copyJsonLd(item.jsonLd)} data-testid={`button-copy-schema-${item.productId}`}>
-                    <Copy className="w-3 h-3" />
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-schema-${item.productId}`}>
-                    {expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                  </Button>
-                </div>
+          <Tile key={item.productId}>
+            <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+              <div className="flex-gap" style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.score === 100 ? 'var(--cds-support-success)' : item.score >= 67 ? 'var(--cds-support-warning)' : 'var(--cds-support-error)' }} />
+                <h4 className="font-medium text-sm truncate">{item.title}</h4>
               </div>
-              {expanded.has(item.productId) && (
-                <div className="mt-3 space-y-2">
-                  {item.missingFields.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {item.missingFields.map(f => <Badge key={f} variant="destructive" className="text-xs">Missing: {f}</Badge>)}
-                    </div>
-                  )}
-                  <pre className="text-xs bg-muted p-3 rounded-md overflow-x-auto max-h-60">{JSON.stringify(item.jsonLd, null, 2)}</pre>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+              <div className="flex-gap">
+                <span className="text-xs text-secondary">{item.score}%</span>
+                {item.missingFields.length > 0 && (
+                  <Tag type="cyan" size="sm">{item.missingFields.length} missing</Tag>
+                )}
+                <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy schema" onClick={() => copyJsonLd(item.jsonLd)} data-testid={`button-copy-schema-${item.productId}`} />
+                <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} iconDescription="Toggle details" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-schema-${item.productId}`} />
+              </div>
+            </div>
+            {expanded.has(item.productId) && (
+              <div className="mt-3 space-y-4">
+                {item.missingFields.length > 0 && (
+                  <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+                    {item.missingFields.map(f => <Tag key={f} type="red" size="sm">Missing: {f}</Tag>)}
+                  </div>
+                )}
+                <pre style={{ fontSize: '0.75rem', background: 'var(--cds-layer-02)', padding: '0.75rem', borderRadius: '4px', overflowX: 'auto', maxHeight: '240px' }}>{JSON.stringify(item.jsonLd, null, 2)}</pre>
+              </div>
+            )}
+          </Tile>
         ))}
       </div>
     </div>
@@ -1471,99 +1490,108 @@ function ImagesTab() {
     toast({ title: "Copied", description: `${label} copied to clipboard` });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load image audit data." />;
 
   const summary = data?.summary;
 
+  const imageFilterItems = [
+    { id: "all", text: "All Products" },
+    { id: "missing-image", text: "Missing Image" },
+    { id: "missing-alt", text: "Missing Alt Text" },
+    { id: "bad-filename", text: "Bad Filename" },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Average Score</div><div className="text-2xl font-bold mt-1">{summary?.averageScore || 0}/100</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">With Images</div><div className="text-2xl font-bold mt-1 text-green-600">{summary?.totalImages || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Missing Images</div><div className="text-2xl font-bold mt-1 text-red-600">{summary?.missingImages || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Missing Alt Text</div><div className="text-2xl font-bold mt-1 text-yellow-600">{summary?.missingAltText || 0}</div></CardContent></Card>
+      <div className="stats-grid">
+        <Tile><div className="text-sm text-secondary">Average Score</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.averageScore || 0}/100</div></Tile>
+        <Tile><div className="text-sm text-secondary">With Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{summary?.totalImages || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing Images</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.missingImages || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing Alt Text</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingAltText || 0}</div></Tile>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-images" />
+      <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div style={{ flex: 1, minWidth: '200px' }}>
+          <CarbonSearch
+            labelText=""
+            placeholder="Search products..."
+            value={search}
+            onChange={(e: any) => setSearch(e.target.value)}
+            data-testid="input-search-images"
+            size="md"
+          />
         </div>
-        <Select value={issueFilter} onValueChange={setIssueFilter}>
-          <SelectTrigger className="w-[180px]" data-testid="select-image-filter">
-            <SelectValue placeholder="All Issues" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Products</SelectItem>
-            <SelectItem value="missing-image">Missing Image</SelectItem>
-            <SelectItem value="missing-alt">Missing Alt Text</SelectItem>
-            <SelectItem value="bad-filename">Bad Filename</SelectItem>
-          </SelectContent>
-        </Select>
+        <div style={{ width: '200px' }}>
+          <Dropdown
+            id="image-filter"
+            label="All Issues"
+            titleText=""
+            items={imageFilterItems}
+            itemToString={(item: any) => item?.text || ''}
+            selectedItem={imageFilterItems.find(i => i.id === issueFilter) || imageFilterItems[0]}
+            onChange={({ selectedItem }: any) => setIssueFilter(selectedItem?.id || "all")}
+            data-testid="select-image-filter"
+            size="md"
+          />
+        </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-4">
         {filtered.slice(0, 50).map(item => (
-          <Card key={item.productId}>
-            <CardContent className="p-4">
-              <div className="flex items-start gap-3">
-                {item.imageUrl ? (
-                  <img src={item.imageUrl} alt={item.altText || ""} className="w-12 h-12 rounded-md object-cover shrink-0" />
-                ) : (
-                  <div className="w-12 h-12 rounded-md bg-muted flex items-center justify-center shrink-0">
-                    <XCircle className="w-5 h-5 text-muted-foreground" />
+          <Tile key={item.productId}>
+            <div className="flex-gap" style={{ alignItems: 'flex-start', gap: '0.75rem' }}>
+              {item.imageUrl ? (
+                <img src={item.imageUrl} alt={item.altText || ""} className="product-thumbnail" style={{ width: '48px', height: '48px' }} />
+              ) : (
+                <div style={{ width: '48px', height: '48px', borderRadius: '4px', background: 'var(--cds-layer-02)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <XCircle className="w-5 h-5" style={{ color: 'var(--cds-text-secondary)' }} />
+                </div>
+              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                  <h4 className="font-medium text-sm truncate">{item.title}</h4>
+                  <span className="text-sm font-semibold">{item.score}/100</span>
+                  <AiFixButton productId={item.productId} fields={["imageAlt"]} label="AI Fix" />
+                </div>
+                {item.issues.length > 0 && (
+                  <div className="flex-gap mt-1" style={{ flexWrap: 'wrap' }}>
+                    {item.issues.map((issue, i) => <Tag key={i} type="cyan" size="sm">{issue}</Tag>)}
                   </div>
                 )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h4 className="font-medium text-sm truncate">{item.title}</h4>
-                    <span className={`text-sm font-bold ${item.score >= 70 ? "text-green-600" : item.score >= 40 ? "text-yellow-600" : "text-red-600"}`}>{item.score}/100</span>
-                    <AiFixButton productId={item.productId} fields={["imageAlt"]} label="AI Fix" />
+                {item.recommendations.length > 0 && (
+                  <div className="mt-1">
+                    {item.recommendations.map((rec, i) => (
+                      <div key={i} className="text-xs text-secondary flex-gap" style={{ marginBottom: '2px' }}>
+                        <TrendingUp className="w-3 h-3" style={{ flexShrink: 0 }} />
+                        {rec}
+                      </div>
+                    ))}
                   </div>
-                  {item.issues.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
-                      {item.issues.map((issue, i) => <Badge key={i} variant="outline" className="text-xs">{issue}</Badge>)}
+                )}
+                {item.suggestedAltText && (
+                  <div className="flex-gap mt-2" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.5rem' }}>
+                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="text-xs font-medium text-secondary" style={{ fontSize: '10px' }}>Suggested Alt Text</div>
+                      <div className="text-xs mt-1">{item.suggestedAltText}</div>
                     </div>
-                  )}
-                  {item.recommendations.length > 0 && (
-                    <div className="mt-1.5 space-y-0.5">
-                      {item.recommendations.map((rec, i) => (
-                        <div key={i} className="text-xs text-muted-foreground flex items-start gap-1">
-                          <TrendingUp className="w-3 h-3 mt-0.5 shrink-0" />
-                          {rec}
-                        </div>
-                      ))}
+                    <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy alt text" onClick={() => copyText(item.suggestedAltText!, "Suggested alt text")} data-testid={`button-copy-alt-${item.productId}`} />
+                  </div>
+                )}
+                {item.suggestedFilename && (
+                  <div className="flex-gap mt-1" style={{ alignItems: 'flex-start', background: 'var(--cds-layer-02)', borderRadius: '4px', padding: '0.5rem' }}>
+                    <Wand2 className="w-3 h-3" style={{ flexShrink: 0, marginTop: '2px', color: 'var(--cds-text-secondary)' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="text-xs font-medium text-secondary" style={{ fontSize: '10px' }}>Suggested Filename</div>
+                      <div className="text-xs mt-1" style={{ fontFamily: 'monospace' }}>{item.suggestedFilename}</div>
                     </div>
-                  )}
-                  {item.suggestedAltText && (
-                    <div className="flex items-start gap-2 mt-2 bg-muted/50 dark:bg-muted/30 rounded-md p-2">
-                      <Wand2 className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[10px] font-medium text-muted-foreground">Suggested Alt Text</div>
-                        <div className="text-xs mt-0.5">{item.suggestedAltText}</div>
-                      </div>
-                      <Button variant="ghost" size="icon" onClick={() => copyText(item.suggestedAltText!, "Suggested alt text")} data-testid={`button-copy-alt-${item.productId}`}>
-                        <Copy className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  )}
-                  {item.suggestedFilename && (
-                    <div className="flex items-start gap-2 mt-1.5 bg-muted/50 dark:bg-muted/30 rounded-md p-2">
-                      <Wand2 className="w-3 h-3 mt-0.5 shrink-0 text-muted-foreground" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[10px] font-medium text-muted-foreground">Suggested Filename</div>
-                        <div className="text-xs font-mono mt-0.5">{item.suggestedFilename}</div>
-                      </div>
-                      <Button variant="ghost" size="icon" onClick={() => copyText(item.suggestedFilename!, "Suggested filename")} data-testid={`button-copy-filename-${item.productId}`}>
-                        <Copy className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
+                    <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy filename" onClick={() => copyText(item.suggestedFilename!, "Suggested filename")} data-testid={`button-copy-filename-${item.productId}`} />
+                  </div>
+                )}
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Tile>
         ))}
       </div>
     </div>
@@ -1592,84 +1620,78 @@ function StaleContentTab() {
     );
   }, [data?.staleProducts]);
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load freshness data." />;
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-3">
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Fresh Content</div><div className="text-2xl font-bold mt-1 text-green-600">{data?.freshCount || 0}</div><div className="text-xs text-muted-foreground">Updated &lt; 14 days</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Stale Content</div><div className="text-2xl font-bold mt-1 text-yellow-600">{data?.staleCount || 0}</div><div className="text-xs text-muted-foreground">Needs refresh</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Average Age</div><div className="text-2xl font-bold mt-1">{data?.averageAge || 0}</div><div className="text-xs text-muted-foreground">days since update</div></CardContent></Card>
+      <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+        <Tile><div className="text-sm text-secondary">Fresh Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-success)' }}>{data?.freshCount || 0}</div><div className="text-xs text-secondary">Updated &lt; 14 days</div></Tile>
+        <Tile><div className="text-sm text-secondary">Stale Content</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{data?.staleCount || 0}</div><div className="text-xs text-secondary">Needs refresh</div></Tile>
+        <Tile><div className="text-sm text-secondary">Average Age</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{data?.averageAge || 0}</div><div className="text-xs text-secondary">days since update</div></Tile>
       </div>
 
       {(data?.staleCount || 0) > 0 && (
-        <div className="grid gap-3 grid-cols-3">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-                <span className="text-sm text-muted-foreground">Critical</span>
-              </div>
-              <div className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">{severityCounts.critical}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-yellow-500 shrink-0" />
-                <span className="text-sm text-muted-foreground">Warning</span>
-              </div>
-              <div className="text-2xl font-bold mt-1 text-yellow-600 dark:text-yellow-400">{severityCounts.warning}</div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-blue-500 shrink-0" />
-                <span className="text-sm text-muted-foreground">Info</span>
-              </div>
-              <div className="text-2xl font-bold mt-1 text-blue-600 dark:text-blue-400">{severityCounts.info}</div>
-            </CardContent>
-          </Card>
+        <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+          <Tile>
+            <div className="flex-gap">
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-error)', flexShrink: 0 }} />
+              <span className="text-sm text-secondary">Critical</span>
+            </div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{severityCounts.critical}</div>
+          </Tile>
+          <Tile>
+            <div className="flex-gap">
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-warning)', flexShrink: 0 }} />
+              <span className="text-sm text-secondary">Warning</span>
+            </div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{severityCounts.warning}</div>
+          </Tile>
+          <Tile>
+            <div className="flex-gap">
+              <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--cds-support-info)', flexShrink: 0 }} />
+              <span className="text-sm text-secondary">Info</span>
+            </div>
+            <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-info)' }}>{severityCounts.info}</div>
+          </Tile>
         </div>
       )}
 
       {(data?.staleProducts.length || 0) > 0 ? (
-        <div className="space-y-2">
-          <div className="flex items-start gap-1.5 text-xs text-muted-foreground mb-2">
-            <RefreshCw className="w-3 h-3 mt-0.5 shrink-0" />
+        <div className="space-y-4">
+          <div className="flex-gap text-xs text-secondary mb-2">
+            <RefreshCw className="w-3 h-3" style={{ flexShrink: 0 }} />
             <span>Re-sync your products to update content freshness</span>
           </div>
           {data!.staleProducts.slice(0, 50).map(item => (
-            <Card key={item.productId}>
-              <CardContent className="p-3 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className={`w-2 h-2 rounded-full shrink-0 ${item.severity === "critical" ? "bg-red-500" : item.severity === "warning" ? "bg-yellow-500" : "bg-blue-500"}`} />
+            <Tile key={item.productId}>
+              <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                <div className="flex-gap" style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: item.severity === "critical" ? 'var(--cds-support-error)' : item.severity === "warning" ? 'var(--cds-support-warning)' : 'var(--cds-support-info)' }} />
                   <span className="font-medium text-sm truncate">{item.title}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant={item.severity === "critical" ? "destructive" : "outline"} className="text-xs">
+                <div className="flex-gap">
+                  <Tag type={item.severity === "critical" ? "red" : "cyan"} size="sm">
                     {item.daysSinceUpdate} days
-                  </Badge>
+                  </Tag>
                   {item.lastSyncedAt && (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-xs text-secondary">
                       {new Date(item.lastSyncedAt).toLocaleDateString()}
                     </span>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Tile>
           ))}
         </div>
       ) : (
-        <Card>
-          <CardContent className="p-8 text-center">
-            <CheckCircle className="w-12 h-12 mx-auto text-green-500 mb-3" />
-            <h3 className="font-medium">All Content is Fresh</h3>
-            <p className="text-sm text-muted-foreground mt-1">Your products have been updated recently.</p>
-          </CardContent>
-        </Card>
+        <Tile>
+          <div className="empty-state">
+            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <h3>All Content is Fresh</h3>
+            <p>Your products have been updated recently.</p>
+          </div>
+        </Tile>
       )}
     </div>
   );
@@ -1691,76 +1713,71 @@ function LinksTab() {
     toast({ title: "Copied", description: 'rel="nofollow noopener" copied to clipboard' });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={2} />)}</div>;
   if (isError) return <ErrorState message="Failed to load link audit data." />;
 
   const summary = data?.summary;
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Products with Links</div><div className="text-2xl font-bold mt-1">{summary?.productsWithLinks || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">External Links</div><div className="text-2xl font-bold mt-1">{summary?.totalExternalLinks || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Supplier Links</div><div className="text-2xl font-bold mt-1 text-red-600">{summary?.supplierLinks || 0}</div></CardContent></Card>
-        <Card><CardContent className="p-4"><div className="text-sm text-muted-foreground">Missing nofollow</div><div className="text-2xl font-bold mt-1 text-yellow-600">{summary?.missingNofollow || 0}</div></CardContent></Card>
+      <div className="stats-grid">
+        <Tile><div className="text-sm text-secondary">Products with Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.productsWithLinks || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">External Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalExternalLinks || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Supplier Links</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-error)' }}>{summary?.supplierLinks || 0}</div></Tile>
+        <Tile><div className="text-sm text-secondary">Missing nofollow</div><div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: 'var(--cds-support-warning)' }}>{summary?.missingNofollow || 0}</div></Tile>
       </div>
 
       {(data?.results.length || 0) > 0 ? (
-        <div className="space-y-2">
+        <div className="space-y-4">
           {data!.results.map(item => (
-            <Card key={item.productId}>
-              <CardContent className="p-4">
-                <h4 className="font-medium text-sm mb-2">{item.title}</h4>
-                {item.issues.map((issue, i) => (
-                  <div key={i} className="text-xs text-muted-foreground flex items-start gap-1 mb-1">
-                    <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0 text-yellow-500" />
-                    {issue}
+            <Tile key={item.productId}>
+              <h4 className="font-medium text-sm mb-2">{item.title}</h4>
+              {item.issues.map((issue, i) => (
+                <div key={i} className="text-xs text-secondary flex-gap mb-1">
+                  <AlertTriangle className="w-3 h-3" style={{ flexShrink: 0, color: 'var(--cds-support-warning)' }} />
+                  {issue}
+                </div>
+              ))}
+              <div className="flex-gap mt-2" style={{ flexWrap: 'wrap' }}>
+                {item.externalLinks.map((link, i) => (
+                  <div key={i}>
+                    <Tag type={link.isSupplierUrl ? "red" : "cyan"} size="sm">
+                      {link.domain}
+                      {link.hasNofollow && " [nofollow]"}
+                      {link.hasSponsored && " [sponsored]"}
+                    </Tag>
+                    {!link.hasNofollow && (
+                      <div className="flex-gap mt-1">
+                        <code style={{ fontSize: '10px', background: 'var(--cds-layer-02)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'monospace' }}>rel="nofollow noopener"</code>
+                        <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy nofollow" onClick={copySnippet} data-testid={`button-copy-nofollow-${item.productId}-${i}`} />
+                      </div>
+                    )}
                   </div>
                 ))}
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {item.externalLinks.map((link, i) => (
-                    <div key={i} className="space-y-1">
-                      <Badge variant={link.isSupplierUrl ? "destructive" : "outline"} className="text-xs">
-                        {link.domain}
-                        {link.hasNofollow && " [nofollow]"}
-                        {link.hasSponsored && " [sponsored]"}
-                      </Badge>
-                      {!link.hasNofollow && (
-                        <div className="flex items-center gap-1">
-                          <code className="text-[10px] bg-muted px-1.5 py-0.5 rounded font-mono">rel="nofollow noopener"</code>
-                          <Button variant="ghost" size="icon" onClick={copySnippet} data-testid={`button-copy-nofollow-${item.productId}-${i}`}>
-                            <Copy className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+            </Tile>
           ))}
         </div>
       ) : (
-        <Card>
-          <CardContent className="p-8 text-center">
-            <CheckCircle className="w-12 h-12 mx-auto text-green-500 mb-3" />
-            <h3 className="font-medium">No Link Issues Found</h3>
-            <p className="text-sm text-muted-foreground mt-1">No external links or supplier URLs detected in product descriptions.</p>
-          </CardContent>
-        </Card>
+        <Tile>
+          <div className="empty-state">
+            <CheckCircle style={{ color: 'var(--cds-support-success)' }} />
+            <h3>No Link Issues Found</h3>
+            <p>No external links or supplier URLs detected in product descriptions.</p>
+          </div>
+        </Tile>
       )}
     </div>
   );
 }
 
 function StrengthBar({ strength }: { strength: number }) {
-  const color = strength >= 70 ? "bg-green-500" : strength >= 45 ? "bg-blue-500" : "bg-yellow-500";
   return (
-    <div className="flex items-center gap-2">
-      <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${strength}%` }} />
+    <div className="flex-gap" style={{ gap: '0.5rem' }}>
+      <div style={{ flex: 1 }}>
+        <ProgressBar value={strength} label="Strength" hideLabel size="small" />
       </div>
-      <span className="text-xs text-muted-foreground w-8 text-right shrink-0">{strength}%</span>
+      <span className="text-xs text-secondary" style={{ width: '32px', textAlign: 'right', flexShrink: 0 }}>{strength}%</span>
     </div>
   );
 }
@@ -1817,140 +1834,143 @@ function InterlinkingTab() {
     });
   };
 
-  if (isLoading) return <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div>;
-  if (isError) return <Card><CardContent className="p-6 text-center"><AlertTriangle className="w-10 h-10 mx-auto text-destructive mb-2" /><p className="text-sm text-muted-foreground">Failed to load interlinking data. Please try again later.</p></CardContent></Card>;
+  if (isLoading) return <div className="space-y-4">{[...Array(3)].map((_, i) => <SkeletonText key={i} paragraph lineCount={3} />)}</div>;
+  if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: 'var(--cds-support-error)' }} /><p className="text-sm text-secondary">Failed to load interlinking data. Please try again later.</p></div></Tile>;
 
   const summary = data?.summary;
   const clusters = summary?.clusters || [];
 
+  const strengthItems = [
+    { id: "all", text: "All Strengths" },
+    { id: "70", text: "Strong (70%+)" },
+    { id: "45", text: "Medium (45%+)" },
+    { id: "25", text: "Weak (25%+)" },
+  ];
+
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Products Linked</div>
-            <div className="text-2xl font-bold mt-1" data-testid="text-products-linked">{summary?.productsWithLinks || 0}</div>
-            <div className="text-xs text-muted-foreground">of {summary?.totalProducts || 0} total</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Total Suggestions</div>
-            <div className="text-2xl font-bold mt-1" data-testid="text-total-suggestions">{summary?.totalSuggestions || 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Avg Connections</div>
-            <div className="text-2xl font-bold mt-1" data-testid="text-avg-connections">{summary?.averageConnections || 0}</div>
-            <div className="text-xs text-muted-foreground">per product</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-muted-foreground">Product Clusters</div>
-            <div className="text-2xl font-bold mt-1" data-testid="text-cluster-count">{clusters.length}</div>
-            <div className="text-xs text-muted-foreground">groups found</div>
-          </CardContent>
-        </Card>
+      <div className="stats-grid">
+        <Tile>
+          <div className="text-sm text-secondary">Products Linked</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-products-linked">{summary?.productsWithLinks || 0}</div>
+          <div className="text-xs text-secondary">of {summary?.totalProducts || 0} total</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Total Suggestions</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-total-suggestions">{summary?.totalSuggestions || 0}</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Avg Connections</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-avg-connections">{summary?.averageConnections || 0}</div>
+          <div className="text-xs text-secondary">per product</div>
+        </Tile>
+        <Tile>
+          <div className="text-sm text-secondary">Product Clusters</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-cluster-count">{clusters.length}</div>
+          <div className="text-xs text-secondary">groups found</div>
+        </Tile>
       </div>
 
       {clusters.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> Product Clusters</CardTitle>
-            <CardDescription>Groups of related products by type</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex gap-2 flex-wrap">
-              {clusters.slice(0, 12).map(cluster => (
-                <Badge key={cluster.name} variant="secondary" data-testid={`badge-cluster-${cluster.name}`}>
-                  {cluster.name} ({cluster.count})
-                </Badge>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <Tile>
+          <h4 className="section-title flex-gap mb-2">
+            <Layers className="w-4 h-4" /> Product Clusters
+          </h4>
+          <p className="section-description">Groups of related products by type</p>
+          <div className="flex-gap" style={{ flexWrap: 'wrap' }}>
+            {clusters.slice(0, 12).map(cluster => (
+              <Tag key={cluster.name} type="warm-gray" size="sm" data-testid={`badge-cluster-${cluster.name}`}>
+                {cluster.name} ({cluster.count})
+              </Tag>
+            ))}
+          </div>
+        </Tile>
       )}
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Search products..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" data-testid="input-search-interlink" />
+      <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+        <div style={{ flex: 1, minWidth: '200px' }}>
+          <CarbonSearch
+            labelText=""
+            placeholder="Search products..."
+            value={search}
+            onChange={(e: any) => setSearch(e.target.value)}
+            data-testid="input-search-interlink"
+            size="md"
+          />
         </div>
-        <Select value={minStrength} onValueChange={setMinStrength}>
-          <SelectTrigger className="w-[180px]" data-testid="select-strength-filter">
-            <SelectValue placeholder="All Strengths" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Strengths</SelectItem>
-            <SelectItem value="70">Strong (70%+)</SelectItem>
-            <SelectItem value="45">Medium (45%+)</SelectItem>
-            <SelectItem value="25">Weak (25%+)</SelectItem>
-          </SelectContent>
-        </Select>
+        <div style={{ width: '200px' }}>
+          <Dropdown
+            id="strength-filter"
+            label="All Strengths"
+            titleText=""
+            items={strengthItems}
+            itemToString={(item: any) => item?.text || ''}
+            selectedItem={strengthItems.find(i => i.id === minStrength) || strengthItems[0]}
+            onChange={({ selectedItem }: any) => setMinStrength(selectedItem?.id || "all")}
+            data-testid="select-strength-filter"
+            size="md"
+          />
+        </div>
       </div>
 
-      <div className="text-sm text-muted-foreground">{filtered.length} products with suggestions</div>
+      <div className="text-sm text-secondary">{filtered.length} products with suggestions</div>
 
-      <div className="space-y-2">
+      <div className="space-y-4">
         {filtered.map(suggestion => (
-          <Card key={suggestion.productId}>
-            <CardContent className="p-4">
-              <div className="flex items-start gap-3">
-                <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0">
-                  <GitBranch className="w-4 h-4 text-muted-foreground" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h4 className="font-medium text-sm truncate" data-testid={`text-interlink-product-${suggestion.productId}`}>{suggestion.title}</h4>
-                    <Badge variant="secondary">{suggestion.linkCount} link{suggestion.linkCount !== 1 ? "s" : ""}</Badge>
-                  </div>
-                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
-                    {suggestion.productType && <span>{suggestion.productType}</span>}
-                    {suggestion.vendor && <span>{suggestion.vendor}</span>}
-                  </div>
-                  <Button variant="ghost" size="sm" className="mt-2 text-muted-foreground" onClick={() => toggleExpand(suggestion.productId)} data-testid={`button-expand-interlink-${suggestion.productId}`}>
-                    {expanded.has(suggestion.productId) ? <ChevronUp className="w-3 h-3 mr-1" /> : <ChevronDown className="w-3 h-3 mr-1" />}
-                    {expanded.has(suggestion.productId) ? "Hide" : "Show"} connections
-                  </Button>
-                  {expanded.has(suggestion.productId) && (
-                    <div className="mt-3 space-y-2">
-                      {suggestion.relatedProducts.map(related => (
-                        <div key={related.productId} className="border rounded-md p-3">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <ArrowRight className="w-3 h-3 text-muted-foreground shrink-0" />
-                              <span className="text-sm font-medium truncate">{related.title}</span>
-                            </div>
-                          </div>
-                          <StrengthBar strength={related.strength} />
-                          <div className="flex gap-1.5 flex-wrap mt-2">
-                            {related.reasons.map((reason, idx) => (
-                              <Badge key={idx} variant="outline" className="text-xs">
-                                {reason}
-                              </Badge>
-                            ))}
-                          </div>
-                          {related.handle && (
-                            <div className="text-xs text-muted-foreground mt-1">/products/{related.handle}</div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+          <Tile key={suggestion.productId}>
+            <div className="flex-gap" style={{ alignItems: 'flex-start', gap: '0.75rem' }}>
+              <div style={{ width: '32px', height: '32px', borderRadius: '4px', background: 'var(--cds-layer-02)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                <GitBranch className="w-4 h-4" style={{ color: 'var(--cds-text-secondary)' }} />
               </div>
-            </CardContent>
-          </Card>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                  <h4 className="font-medium text-sm truncate" data-testid={`text-interlink-product-${suggestion.productId}`}>{suggestion.title}</h4>
+                  <Tag type="warm-gray" size="sm">{suggestion.linkCount} link{suggestion.linkCount !== 1 ? "s" : ""}</Tag>
+                </div>
+                <div className="flex-gap mt-1 text-xs text-secondary" style={{ flexWrap: 'wrap' }}>
+                  {suggestion.productType && <span>{suggestion.productType}</span>}
+                  {suggestion.vendor && <span>{suggestion.vendor}</span>}
+                </div>
+                <Button kind="ghost" size="sm" onClick={() => toggleExpand(suggestion.productId)} data-testid={`button-expand-interlink-${suggestion.productId}`} style={{ marginTop: '0.5rem' }}>
+                  {expanded.has(suggestion.productId) ? <ChevronUp className="w-3 h-3 mr-2" /> : <ChevronDown className="w-3 h-3 mr-2" />}
+                  {expanded.has(suggestion.productId) ? "Hide" : "Show"} connections
+                </Button>
+                {expanded.has(suggestion.productId) && (
+                  <div className="mt-3 space-y-4">
+                    {suggestion.relatedProducts.map(related => (
+                      <div key={related.productId} style={{ border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem' }}>
+                        <div className="flex-between" style={{ flexWrap: 'wrap' }}>
+                          <div className="flex-gap" style={{ minWidth: 0, flex: 1 }}>
+                            <ArrowRight className="w-3 h-3" style={{ color: 'var(--cds-text-secondary)', flexShrink: 0 }} />
+                            <span className="text-sm font-medium truncate">{related.title}</span>
+                          </div>
+                        </div>
+                        <StrengthBar strength={related.strength} />
+                        <div className="flex-gap mt-2" style={{ flexWrap: 'wrap' }}>
+                          {related.reasons.map((reason, idx) => (
+                            <Tag key={idx} type="cyan" size="sm">
+                              {reason}
+                            </Tag>
+                          ))}
+                        </div>
+                        {related.handle && (
+                          <div className="text-xs text-secondary mt-1">/products/{related.handle}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </Tile>
         ))}
         {filtered.length === 0 && (
-          <Card>
-            <CardContent className="p-6 text-center">
-              <GitBranch className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
-              <p className="text-sm text-muted-foreground">No interlinking suggestions found matching your filters.</p>
-            </CardContent>
-          </Card>
+          <Tile>
+            <div className="empty-state">
+              <GitBranch />
+              <p className="text-sm text-secondary">No interlinking suggestions found matching your filters.</p>
+            </div>
+          </Tile>
         )}
       </div>
     </div>
@@ -1985,28 +2005,32 @@ function ExportTab() {
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">SEO Report Export</CardTitle>
-          <CardDescription>Download a comprehensive CSV report of all product SEO scores and metrics.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2 text-sm">
-            <div className="font-medium">Report includes:</div>
-            <ul className="space-y-1 text-muted-foreground">
-              <li className="flex items-center gap-2"><CheckCircle className="w-3 h-3 text-green-500" /> SEO grade and score per product (A-F)</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-3 h-3 text-green-500" /> Title, description, image, handle, and content scores</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-3 h-3 text-green-500" /> Product metadata (handle, vendor, type, price, status)</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-3 h-3 text-green-500" /> Image and alt text status</li>
-              <li className="flex items-center gap-2"><CheckCircle className="w-3 h-3 text-green-500" /> Top SEO issues per product</li>
+      <Tile>
+        <h4 className="section-title">SEO Report Export</h4>
+        <p className="section-description">Download a comprehensive CSV report of all product SEO scores and metrics.</p>
+        <div className="space-y-4">
+          <div className="text-sm">
+            <div className="font-medium mb-2">Report includes:</div>
+            <ul style={{ listStyle: 'none', padding: 0 }}>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> SEO grade and score per product (A-F)</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Title, description, image, handle, and content scores</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Product metadata (handle, vendor, type, price, status)</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Image and alt text status</li>
+              <li className="flex-gap mb-1"><CheckCircle className="w-3 h-3" style={{ color: 'var(--cds-support-success)' }} /> Top SEO issues per product</li>
             </ul>
           </div>
-          <Button onClick={handleExport} disabled={downloading} data-testid="button-export-csv">
-            {downloading ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
+          <Button
+            kind="primary"
+            size="md"
+            onClick={handleExport}
+            disabled={downloading}
+            data-testid="button-export-csv"
+            renderIcon={() => downloading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+          >
             {downloading ? "Generating..." : "Download CSV Report"}
           </Button>
-        </CardContent>
-      </Card>
+        </div>
+      </Tile>
     </div>
   );
 }
@@ -2028,8 +2052,8 @@ export default function SeoToolsPage() {
   if (shopLoading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-32 w-full" />
+        <SkeletonText heading width="200px" />
+        <SkeletonText paragraph lineCount={4} />
       </div>
     );
   }
@@ -2037,63 +2061,70 @@ export default function SeoToolsPage() {
   if (!shop) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">SEO Tools</h1>
-          <p className="text-muted-foreground">Advanced SEO analysis and optimization tools</p>
+        <div className="page-header">
+          <div>
+            <h1>SEO Tools</h1>
+            <p>Advanced SEO analysis and optimization tools</p>
+          </div>
         </div>
-        <Card>
-          <CardContent className="p-6 text-center">
-            <BarChart3 className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium mb-2">No Store Connected</h3>
-            <p className="text-muted-foreground">Connect your Shopify store to use SEO tools.</p>
-          </CardContent>
-        </Card>
+        <Tile>
+          <div className="empty-state">
+            <BarChart3 />
+            <h3>No Store Connected</h3>
+            <p>Connect your Shopify store to use SEO tools.</p>
+          </div>
+        </Tile>
       </div>
     );
   }
 
-  const renderTab = () => {
-    switch (activeTab) {
-      case "audit": return <AuditTab />;
-      case "scores": return <ScoresTab />;
-      case "keywords": return <KeywordsTab />;
-      case "content": return <ContentCheckTab />;
-      case "structured": return <StructuredDataTab />;
-      case "images": return <ImagesTab />;
-      case "stale": return <StaleContentTab />;
-      case "links": return <LinksTab />;
-      case "interlink": return <InterlinkingTab />;
-      case "export": return <ExportTab />;
-    }
-  };
+  const tabIndex = tabs.findIndex(t => t.id === activeTab);
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold" data-testid="text-seo-tools-heading">SEO Tools</h1>
-        <p className="text-muted-foreground">Advanced SEO analysis for ecommerce, dropshipping, and affiliate stores</p>
+      <div className="page-header">
+        <div>
+          <h1 data-testid="text-seo-tools-heading">SEO Tools</h1>
+          <p>Advanced SEO analysis for ecommerce, dropshipping, and affiliate stores</p>
+        </div>
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
-        {tabs.map(tab => {
-          const Icon = tab.icon;
-          return (
-            <Button
-              key={tab.id}
-              variant={activeTab === tab.id ? "default" : "outline"}
-              size="sm"
-              onClick={() => { navigate(`/seo-tools/${tab.id}`); setActiveTab(tab.id); }}
-              className="shrink-0"
-              data-testid={`tab-${tab.id}`}
-            >
-              <Icon className="w-3.5 h-3.5 mr-1.5" />
-              {tab.label}
-            </Button>
-          );
-        })}
-      </div>
-
-      {renderTab()}
+      <Tabs
+        selectedIndex={tabIndex >= 0 ? tabIndex : 0}
+        onChange={({ selectedIndex }: { selectedIndex: number }) => {
+          const tab = tabs[selectedIndex];
+          if (tab) {
+            navigate(`/seo-tools/${tab.id}`);
+            setActiveTab(tab.id);
+          }
+        }}
+      >
+        <TabList aria-label="SEO Tools tabs" contained>
+          {tabs.map(tab => {
+            const Icon = tab.icon;
+            return (
+              <Tab key={tab.id} data-testid={`tab-${tab.id}`}>
+                <span className="flex-gap">
+                  <Icon className="w-4 h-4" />
+                  {tab.label}
+                </span>
+              </Tab>
+            );
+          })}
+        </TabList>
+        <TabPanels>
+          <TabPanel><AuditTab /></TabPanel>
+          <TabPanel><ScoresTab /></TabPanel>
+          <TabPanel><KeywordsTab /></TabPanel>
+          <TabPanel><ContentCheckTab /></TabPanel>
+          <TabPanel><StructuredDataTab /></TabPanel>
+          <TabPanel><ImagesTab /></TabPanel>
+          <TabPanel><StaleContentTab /></TabPanel>
+          <TabPanel><LinksTab /></TabPanel>
+          <TabPanel><InterlinkingTab /></TabPanel>
+          <TabPanel><ExportTab /></TabPanel>
+        </TabPanels>
+      </Tabs>
     </div>
   );
 }
