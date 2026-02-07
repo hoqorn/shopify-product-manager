@@ -163,9 +163,9 @@ function AppNavigation() {
               <SideNavMenuItem href="/seo-tools/keywords" isActive={location === "/seo-tools/keywords"} onClick={go("/seo-tools/keywords")} data-testid="nav-sub-keywords">Keywords</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/images" isActive={location === "/seo-tools/images"} onClick={go("/seo-tools/images")} data-testid="nav-sub-images">Images</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/content" isActive={location === "/seo-tools/content"} onClick={go("/seo-tools/content")} data-testid="nav-sub-content-check">Content Check</SideNavMenuItem>
-              <SideNavMenuItem href="/seo-tools/freshness" isActive={location === "/seo-tools/freshness"} onClick={go("/seo-tools/freshness")} data-testid="nav-sub-freshness">Freshness</SideNavMenuItem>
+              <SideNavMenuItem href="/seo-tools/stale" isActive={location === "/seo-tools/stale"} onClick={go("/seo-tools/stale")} data-testid="nav-sub-freshness">Freshness</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/links" isActive={location === "/seo-tools/links"} onClick={go("/seo-tools/links")} data-testid="nav-sub-links">Links</SideNavMenuItem>
-              <SideNavMenuItem href="/seo-tools/interlinking" isActive={location === "/seo-tools/interlinking"} onClick={go("/seo-tools/interlinking")} data-testid="nav-sub-interlinking">Interlinking</SideNavMenuItem>
+              <SideNavMenuItem href="/seo-tools/interlink" isActive={location === "/seo-tools/interlink"} onClick={go("/seo-tools/interlink")} data-testid="nav-sub-interlinking">Interlinking</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/export" isActive={location === "/seo-tools/export"} onClick={go("/seo-tools/export")} data-testid="nav-sub-export">Export</SideNavMenuItem>
             </SideNavMenu>
 
