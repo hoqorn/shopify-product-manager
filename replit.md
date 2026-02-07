@@ -19,7 +19,14 @@ Preferred communication style: Simple, everyday language.
 - **Fonts**: IBM Plex Sans and IBM Plex Mono via Google Fonts CDN
 - **Build Tool**: Vite with SCSS modern-compiler API for Carbon compatibility
 
-The frontend follows a page-based structure with reusable components. Pages include Dashboard, Products, Sync, Settings (20 sub-pages), SEO Tools (10 tabs), Categories, Backups, and API Integrations. Components are organized into feature-specific components with Carbon UI Shell for navigation layout.
+The frontend follows a page-based structure with reusable components. Pages include Dashboard, Products, Sync, Settings (20 sub-pages), SEO Tools (12 tabs), Categories, Backups, and API Integrations. Components are organized into feature-specific components with Carbon UI Shell for navigation layout.
+
+### SEO Tools Architecture (Modular)
+- **Main page**: `client/src/pages/seo/index.tsx` - Tab routing with wouter, QuickTest/Refresh context providers
+- **12 tab files**: `client/src/pages/seo/[tab]-tab.tsx` (cleanup, ai-agent, audit, scores, keywords, content, schema, images, freshness, links, interlinking, export)
+- **Shared hooks**: `client/src/hooks/use-seo-context.ts` (QuickTestContext, RefreshContext, useQuickTestQuery), `client/src/hooks/use-sse-job.ts` (SSE connection with auto-reconnection)
+- **Shared components**: `client/src/components/seo/shared.tsx` (GradeBadge, ScoreBar, ErrorState, StrengthBar, utility functions), `client/src/components/seo/BulkFixButton.tsx`, `client/src/components/seo/AiFixButton.tsx`
+- CleanupTab uses custom inline SSE handling (not useSSEJob) due to cleanup-specific progress fields
 
 ### Carbon Design System Notes
 - Carbon Dropdown requires both `titleText` and `label` props
@@ -113,6 +120,7 @@ Database tables:
 - **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
 
 ## Recent Changes
+- 2026-02-07: Modularized SEO Tools page - Split monolithic 3,112-line seo-tools.tsx into 12 individual tab files under client/src/pages/seo/, shared hooks (use-seo-context.ts, use-sse-job.ts), and shared components (shared.tsx, BulkFixButton.tsx, AiFixButton.tsx). Main page at client/src/pages/seo/index.tsx with tab routing. Old seo-tools.tsx and seo.tsx removed. All backend APIs unchanged.
 - 2026-02-07: SSE resilience for mobile - Added auto-reconnection with exponential backoff (max 5 retries) for both CleanupTab and BulkFixButton SSE connections. Added 10-second health check polling as SSE fallback. Added stale job detection: jobs inactive for 5+ minutes auto-marked as error to prevent orphaned jobs blocking new runs. Fixed race condition where reconnect could fire after job completion.
 - 2026-02-07: Fixed SEO audit/fix cycle - Fixes now actually stick. Root causes: 1) Description audit was using meta description char rules on body HTML (fixed to 50-word minimum matching cleanup threshold), 2) AI title generation had no hard min/max enforcement (now enforces 30-60 chars with fallback padding using vendor/product type), 3) AI handle generation didn't validate against cleanup rules (now checks word count <=5, random chars, max 80), 4) Local DB was updated with AI-generated values instead of Shopify's actual response (now uses Shopify response data).
 - 2026-02-07: Persistent background job system - Replaced in-memory progress tracking with database-persisted jobs table. Added SSE (Server-Sent Events) for real-time progress streaming. Jobs survive tab/window close - auto-reconnects on page reload. Removed old polling endpoints.

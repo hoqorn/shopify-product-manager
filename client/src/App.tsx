@@ -18,7 +18,6 @@ import { useToastState } from "@/hooks/use-toast";
 import Dashboard from "@/pages/dashboard";
 import Products from "@/pages/products";
 import ProductDetail from "@/pages/product-detail";
-import SeoAudit from "@/pages/seo";
 import Sync from "@/pages/sync";
 import Backups from "@/pages/backups";
 import NotFound from "@/pages/not-found";
@@ -44,7 +43,7 @@ import IntegrationsSettings from "@/pages/settings/integrations";
 import ApiIntegrations from "@/pages/api-integrations";
 import Categories from "@/pages/categories";
 import CategorySeo from "@/pages/category-seo";
-import SeoTools from "@/pages/seo-tools";
+import SeoTools from "@/pages/seo/index";
 
 function AppRouter() {
   return (
