@@ -78,7 +78,7 @@ export default function Redirects() {
         <Button
           kind="primary"
           size="md"
-          renderIcon={() => <Plus size={16} />}
+          renderIcon={(props: any) => <Plus size={16} {...props} />}
           onClick={() => setShowAddModal(true)}
         >
           Add Redirect
@@ -145,10 +145,10 @@ export default function Redirects() {
                   </div>
                 </div>
                 <Button
-                  kind="danger--ghost"
+                  kind="ghost"
                   size="sm"
                   hasIconOnly
-                  renderIcon={() => <Trash2 size={16} />}
+                  renderIcon={(props: any) => <Trash2 size={16} {...props} style={{ color: '#da1e28' }} />}
                   iconDescription="Delete redirect"
                   onClick={() => setDeleteId(redirect.id)}
                 />
