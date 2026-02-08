@@ -16,6 +16,8 @@ export interface SeoWriterOutput {
   title: string;
   description: string;
   handle: string;
+  imageAlt?: string;
+  productType?: string;
 }
 
 export async function generateSeoFields(
@@ -33,20 +35,28 @@ export async function generateSeoFields(
     .map((i) => `- [${i.severity}] ${i.code}: ${i.message} (field: ${i.field}, current: ${i.current}, expected: ${i.expected})`)
     .join("\n");
 
-  const systemPrompt = `You are an SEO optimization engine. You MUST output ONLY valid JSON with exactly these keys: title, description, handle.
+  const needsImageAlt = issues.some(i => i.code === "MISSING_IMAGE_ALT");
+  const needsProductType = issues.some(i => i.code === "MISSING_PRODUCT_TYPE");
+  const needsTitleFix = issues.some(i => i.code === "TITLE_TOO_LONG" || i.code === "TITLE_TOO_SHORT" || i.code === "TITLE_TOO_MANY_WORDS");
+
+  const extraKeys = [];
+  if (needsImageAlt) extraKeys.push('"imageAlt": "descriptive alt text for the product image (30-80 chars)"');
+  if (needsProductType) extraKeys.push('"productType": "specific product category (e.g. Wireless Speaker, Digital Watch)"');
+
+  const systemPrompt = `You are an SEO optimization engine. You MUST output ONLY valid JSON with these keys: title, description, handle${needsImageAlt ? ', imageAlt' : ''}${needsProductType ? ', productType' : ''}.
 
 RULES:
 - Output JSON only, no markdown, no explanation, no extra keys
 - Use the issue list below as your ONLY to-do list
 - Keep claims factual and generic (no medical claims, no guarantees)
 - Do not stuff keywords - each keyword should appear naturally
-- Title MUST be ${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} characters
+- Title MUST be ${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} characters and max 10 words
 - Description MUST be HTML-formatted with <h2>, <h3>, <p>, <ul><li> tags
 - Description MUST be ${SEO_RULES.MIN_WORDS}-${SEO_RULES.MAX_WORDS} words
 - Handle MUST be lowercase, hyphenated, max ${SEO_RULES.HANDLE_MAX} chars, only [a-z0-9-]
 - The top 5 most frequent content keywords from the description MUST ALL appear in the title
 - No single keyword should exceed ${SEO_RULES.KEYWORD_STUFFING_THRESHOLD}% density in description
-- At least 50% of title content words must appear in the description`;
+- At least 50% of title content words must appear in the description${needsImageAlt ? '\n- imageAlt MUST be 30-80 chars, descriptive of what the product image shows' : ''}${needsProductType ? '\n- productType should be a specific category name (not "Unknown" or empty)' : ''}`;
 
   const userPrompt = `PRODUCT:
 Title: "${currentTitle}"
@@ -54,6 +64,7 @@ Type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
 Current handle: "${product.handle || ""}"
 Current description (first 800 chars): ${currentDesc.substring(0, 800)}
+${product.imageUrl ? `Image URL: ${product.imageUrl}` : ''}
 
 CURRENT SCORE: ${input.currentScore}/100
 ATTEMPT: ${input.attemptNumber} of ${SEO_RULES.MAX_ATTEMPTS}
@@ -71,11 +82,12 @@ METRICS:
 
 CRITICAL REQUIREMENTS:
 1. The title MUST contain ALL of these top keywords: ${metrics.topKeywords.join(", ")}
-2. Title must be ${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} chars
+2. Title must be ${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} chars AND max 10 words
 3. Description must have ${SEO_RULES.MIN_WORDS}+ words with no keyword over ${SEO_RULES.KEYWORD_STUFFING_THRESHOLD}% density
 4. At least 50% of title keywords must appear in the description
+${needsTitleFix ? '5. SHORTEN the title to fit within 30-60 chars and max 10 words - remove unnecessary words like brand variants, model suffixes, or location info' : ''}
 
-Output JSON: {"title": "...", "description": "<html>...</html>", "handle": "..."}`;
+Output JSON: {"title": "...", "description": "<html>...</html>", "handle": "..."${needsImageAlt ? ', "imageAlt": "..."' : ''}${needsProductType ? ', "productType": "..."' : ''}}`;
 
   const raw = await generateCompletion(client, systemPrompt, userPrompt, 2000);
 
@@ -106,7 +118,20 @@ Output JSON: {"title": "...", "description": "<html>...</html>", "handle": "..."
   handle = postProcessHandle(handle, product);
   description = postProcessDescription(description, title, metrics);
 
-  return { title, description, handle };
+  const result: SeoWriterOutput = { title, description, handle };
+
+  if (parsed.imageAlt && typeof parsed.imageAlt === "string") {
+    result.imageAlt = parsed.imageAlt.trim().substring(0, 125);
+  }
+
+  if (parsed.productType && typeof parsed.productType === "string") {
+    const pt = parsed.productType.trim();
+    if (pt && pt.toLowerCase() !== "unknown" && pt.toLowerCase() !== "none") {
+      result.productType = pt;
+    }
+  }
+
+  return result;
 }
 
 function postProcessTitle(

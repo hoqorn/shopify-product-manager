@@ -430,6 +430,10 @@ export async function registerRoutes(
         if (fields.title) seoUpdates.title = fields.title;
         if (fields.description) seoUpdates.body_html = fields.description;
         if (fields.handle) seoUpdates.handle = fields.handle;
+        if (fields.productType) seoUpdates.product_type = fields.productType;
+        if (fields.imageAlt && product.imageId) {
+          seoUpdates.images = [{ id: Number(product.imageId), alt: fields.imageAlt }];
+        }
 
         console.log(`[AI Fix] Applying ${Object.keys(seoUpdates).length} fields to Shopify`);
 
@@ -448,6 +452,8 @@ export async function registerRoutes(
             if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
             if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
             if (finalHandle) localUpdate.handle = finalHandle;
+            if (fields.productType) localUpdate.productType = shopifyResponse?.product_type || fields.productType;
+            if (fields.imageAlt) localUpdate.imageAlt = fields.imageAlt;
             await storage.updateProduct(product.id, localUpdate);
             
             console.log(`[AI Fix] Successfully applied to Shopify and local DB`);
@@ -1322,6 +1328,10 @@ export async function registerRoutes(
             if (fields.title) seoUpdates.title = fields.title;
             if (fields.description) seoUpdates.body_html = fields.description;
             if (fields.handle) seoUpdates.handle = fields.handle;
+            if (fields.productType) seoUpdates.product_type = fields.productType;
+            if (fields.imageAlt && product.imageId) {
+              seoUpdates.images = [{ id: Number(product.imageId), alt: fields.imageAlt }];
+            }
 
             if (Object.keys(seoUpdates).length > 0) {
               const shopifyResponse = await updateShopifyProduct(
@@ -1337,11 +1347,14 @@ export async function registerRoutes(
               if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
               if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
               if (finalHandle) localUpdate.handle = finalHandle;
+              if (fields.productType) localUpdate.productType = shopifyResponse?.product_type || fields.productType;
+              if (fields.imageAlt) localUpdate.imageAlt = fields.imageAlt;
               await storage.updateProduct(productId, localUpdate);
 
               product.title = localUpdate.title || product.title;
               product.description = localUpdate.description || product.description;
               product.handle = localUpdate.handle || product.handle;
+              product.productType = localUpdate.productType || product.productType;
             }
 
             appliedCount++;

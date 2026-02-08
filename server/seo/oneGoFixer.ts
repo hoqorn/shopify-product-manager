@@ -1,6 +1,6 @@
 import { Product } from "@shared/schema";
 import { AiProviderSettings } from "@shared/settings-defaults";
-import { computeKeywordScore, ScoringResult, ProposedFields } from "./scoring";
+import { computeKeywordScore, computeProductScore, ScoringResult, ProposedFields } from "./scoring";
 import { generateSeoFields } from "./seoWriter";
 import { SEO_RULES, stripHtml, getWords, getContentWords } from "./rules";
 
@@ -33,11 +33,7 @@ export async function oneGoFixProduct(
   const targetScore = options.targetScore ?? SEO_RULES.TARGET_SCORE;
   const maxAttempts = options.maxAttempts ?? SEO_RULES.MAX_ATTEMPTS;
 
-  const initialResult = computeKeywordScore(
-    product.title || "",
-    product.description || "",
-    product.handle || undefined
-  );
+  const initialResult = computeProductScore(product);
 
   if (initialResult.score >= targetScore) {
     return {
@@ -63,11 +59,7 @@ export async function oneGoFixProduct(
   let bestFields: ProposedFields = {};
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const currentResult = computeKeywordScore(
-      currentProduct.title || "",
-      currentProduct.description || "",
-      currentProduct.handle || undefined
-    );
+    const currentResult = computeProductScore(currentProduct as Product);
 
     options.onAttempt?.(attempt, currentResult.score, currentResult.issues);
 
@@ -88,17 +80,18 @@ export async function oneGoFixProduct(
       };
     }
 
-    // Use the latest cumulativeFields as the base for the next generation
     const currentAttemptProduct = {
       ...product,
       title: cumulativeFields.title || product.title,
       description: cumulativeFields.description || product.description,
       handle: cumulativeFields.handle || product.handle,
+      imageAlt: cumulativeFields.imageAlt || product.imageAlt,
+      productType: cumulativeFields.productType || product.productType,
     };
 
     const seoOutput = await generateSeoFields(
       {
-        product: currentAttemptProduct,
+        product: currentAttemptProduct as Product,
         issues: currentResult.issues,
         metrics: currentResult.metrics,
         currentScore: currentResult.score,
@@ -112,18 +105,27 @@ export async function oneGoFixProduct(
       description: seoOutput.description,
       handle: seoOutput.handle,
     };
+    if (seoOutput.imageAlt) proposed.imageAlt = seoOutput.imageAlt;
+    if (seoOutput.productType) proposed.productType = seoOutput.productType;
 
     const mergedFields: ProposedFields = {
       title: proposed.title || cumulativeFields.title,
       description: proposed.description || cumulativeFields.description,
       handle: proposed.handle || cumulativeFields.handle,
+      imageAlt: proposed.imageAlt || cumulativeFields.imageAlt,
+      productType: proposed.productType || cumulativeFields.productType,
     };
 
-    const proposedResult = computeKeywordScore(
-      mergedFields.title || currentProduct.title || "",
-      mergedFields.description || currentProduct.description || "",
-      mergedFields.handle || currentProduct.handle || undefined
-    );
+    const mergedProduct = {
+      ...product,
+      title: mergedFields.title || product.title,
+      description: mergedFields.description || product.description,
+      handle: mergedFields.handle || product.handle,
+      imageAlt: mergedFields.imageAlt || product.imageAlt,
+      productType: mergedFields.productType || product.productType,
+    };
+
+    const proposedResult = computeProductScore(mergedProduct as Product);
 
     if (proposedResult.score > bestScore) {
       bestScore = proposedResult.score;
@@ -131,7 +133,6 @@ export async function oneGoFixProduct(
       bestResult = proposedResult;
     }
 
-    // CRITICAL: Update cumulativeFields so the next attempt builds on this one
     cumulativeFields = { ...mergedFields };
 
     if (proposedResult.score >= targetScore) {
@@ -151,12 +152,13 @@ export async function oneGoFixProduct(
       };
     }
 
-    // Update currentProduct for the NEXT attempt's issues calculation
     currentProduct = {
       ...currentProduct,
       title: proposed.title || currentProduct.title,
       description: proposed.description || currentProduct.description,
       handle: proposed.handle || currentProduct.handle,
+      imageAlt: proposed.imageAlt || (currentProduct as any).imageAlt,
+      productType: proposed.productType || currentProduct.productType,
     };
   }
 

@@ -7,6 +7,9 @@ export interface ScoreBreakdown {
   noStuffing: number;
   titleKeywords: number;
   titleDescOverlap: number;
+  titleLength: number;
+  imageAlt: number;
+  productType: number;
 }
 
 export interface ScoreIssue {
@@ -38,7 +41,8 @@ export interface ScoringResult {
 export function computeKeywordScore(
   title: string,
   description: string,
-  handle?: string
+  handle?: string,
+  product?: Product
 ): ScoringResult {
   const issues: ScoreIssue[] = [];
   const plainDesc = stripHtml(description || "");
@@ -86,10 +90,13 @@ export function computeKeywordScore(
     noStuffing: 0,
     titleKeywords: 0,
     titleDescOverlap: 0,
+    titleLength: 0,
+    imageAlt: 0,
+    productType: 0,
   };
 
   if (wc > 0) {
-    breakdown.hasDescription = 20;
+    breakdown.hasDescription = 15;
   } else {
     issues.push({
       code: "NO_DESCRIPTION",
@@ -102,7 +109,7 @@ export function computeKeywordScore(
   }
 
   if (wc >= SEO_RULES.MIN_WORDS) {
-    breakdown.wordCount = 15;
+    breakdown.wordCount = 10;
   } else if (wc > 0) {
     issues.push({
       code: "LOW_WORD_COUNT",
@@ -115,7 +122,7 @@ export function computeKeywordScore(
   }
 
   if (stuffingKeywords.length === 0) {
-    breakdown.noStuffing = 20;
+    breakdown.noStuffing = 15;
   } else {
     issues.push({
       code: "KEYWORD_STUFFING",
@@ -128,7 +135,7 @@ export function computeKeywordScore(
   }
 
   if (missingFromTitle.length === 0) {
-    breakdown.titleKeywords = 25;
+    breakdown.titleKeywords = 20;
   } else {
     issues.push({
       code: "MISSING_TITLE_KEYWORDS",
@@ -141,7 +148,7 @@ export function computeKeywordScore(
   }
 
   if (overlapRatio >= SEO_RULES.TITLE_KEYWORD_OVERLAP_MIN) {
-    breakdown.titleDescOverlap = 20;
+    breakdown.titleDescOverlap = 15;
   } else {
     issues.push({
       code: "LOW_TITLE_DESC_OVERLAP",
@@ -153,6 +160,74 @@ export function computeKeywordScore(
     });
   }
 
+  const titleLen = (title || "").length;
+  const titleWordCount = getWords(title || "").length;
+  if (titleLen >= SEO_RULES.TITLE_MIN && titleLen <= SEO_RULES.TITLE_MAX && titleWordCount <= 10) {
+    breakdown.titleLength = 10;
+  } else {
+    if (titleLen > SEO_RULES.TITLE_MAX) {
+      issues.push({
+        code: "TITLE_TOO_LONG",
+        message: `Title too long (${titleLen} chars, max ${SEO_RULES.TITLE_MAX})`,
+        severity: "warning",
+        field: "title",
+        current: titleLen,
+        expected: `${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} chars`,
+      });
+    } else if (titleLen > 0 && titleLen < SEO_RULES.TITLE_MIN) {
+      issues.push({
+        code: "TITLE_TOO_SHORT",
+        message: `Title too short (${titleLen} chars, min ${SEO_RULES.TITLE_MIN})`,
+        severity: "warning",
+        field: "title",
+        current: titleLen,
+        expected: `${SEO_RULES.TITLE_MIN}-${SEO_RULES.TITLE_MAX} chars`,
+      });
+    }
+    if (titleWordCount > 10) {
+      issues.push({
+        code: "TITLE_TOO_MANY_WORDS",
+        message: `Title has too many words (${titleWordCount}, max 10)`,
+        severity: "warning",
+        field: "title",
+        current: titleWordCount,
+        expected: "3-10 words",
+      });
+    }
+  }
+
+  const imageAlt = product?.imageAlt || "";
+  if (imageAlt && imageAlt.length >= 10) {
+    breakdown.imageAlt = 10;
+  } else if (product) {
+    issues.push({
+      code: "MISSING_IMAGE_ALT",
+      message: "Image alt text is missing or too short",
+      severity: "warning",
+      field: "imageAlt",
+      current: imageAlt ? imageAlt.length : 0,
+      expected: "10+ characters of descriptive alt text",
+    });
+  } else {
+    breakdown.imageAlt = 10;
+  }
+
+  const productType = product?.productType || "";
+  if (productType && productType.length > 0) {
+    breakdown.productType = 5;
+  } else if (product) {
+    issues.push({
+      code: "MISSING_PRODUCT_TYPE",
+      message: "No product type specified",
+      severity: "info",
+      field: "productType",
+      current: "",
+      expected: "A specific product type/category",
+    });
+  } else {
+    breakdown.productType = 5;
+  }
+
   const score = Math.min(
     100,
     Math.round(
@@ -160,7 +235,10 @@ export function computeKeywordScore(
         breakdown.wordCount +
         breakdown.noStuffing +
         breakdown.titleKeywords +
-        breakdown.titleDescOverlap
+        breakdown.titleDescOverlap +
+        breakdown.titleLength +
+        breakdown.imageAlt +
+        breakdown.productType
     )
   );
 
@@ -184,7 +262,8 @@ export function computeProductScore(product: Product): ScoringResult {
   return computeKeywordScore(
     product.title || "",
     product.description || "",
-    product.handle || undefined
+    product.handle || undefined,
+    product
   );
 }
 
@@ -193,15 +272,22 @@ export interface ProposedFields {
   description?: string;
   handle?: string;
   imageAlt?: string;
+  productType?: string;
 }
 
 export function computeProposedScore(
   product: Product,
   proposed: ProposedFields
 ): ScoringResult {
+  const mergedProduct = {
+    ...product,
+    imageAlt: proposed.imageAlt ?? product.imageAlt,
+    productType: proposed.productType ?? product.productType,
+  };
   return computeKeywordScore(
     proposed.title ?? product.title ?? "",
     proposed.description ?? product.description ?? "",
-    proposed.handle ?? product.handle ?? undefined
+    proposed.handle ?? product.handle ?? undefined,
+    mergedProduct as Product
   );
 }
