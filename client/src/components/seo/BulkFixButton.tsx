@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useContext } from "react";
-import { Button, ProgressBar } from "@carbon/react";
+import { Button, ProgressBar, InlineNotification } from "@carbon/react";
 import { Wand2, Loader2, Square, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
@@ -11,11 +11,10 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
   description?: string;
 }) {
   const { toast } = useToast();
-  const [bulkFixing, setBulkFixing] = useState(false);
-  const [bulkFixProgress, setBulkFixProgress] = useState({ current: 0, total: 0, status: "", batch: 0, totalBatches: 0 });
+  const [phase, setPhase] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [progress, setProgress] = useState({ current: 0, total: 0, batch: 0, totalBatches: 0 });
   const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
-  const [appliedFixes, setAppliedFixes] = useState<AppliedFix[]>([]);
-  const [showProgress, setShowProgress] = useState(false);
+  const [showPanel, setShowPanel] = useState(false);
   const logContainerRef = useRef<HTMLDivElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const jobIdRef = useRef<string | null>(null);
@@ -35,49 +34,11 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
     }
   }, []);
 
-  const handleJobComplete = useCallback((status: string, job?: any) => {
-    stopPolling();
-    setBulkFixing(false);
-    jobIdRef.current = null;
-
-    if (job?.result?.appliedFixes) {
-      setAppliedFixes(job.result.appliedFixes);
-    }
-
-    if (job?.logs) {
-      const logs = Array.isArray(job.logs) ? job.logs : [];
-      setProgressLog(logs.map((log: any) => ({
-        message: log.message,
-        type: log.type,
-        timestamp: new Date(log.timestamp),
-      })));
-    }
-
-    const p = job?.progress || {};
-    setBulkFixProgress(prev => ({
-      current: p.current || prev.current || p.total || 0,
-      total: p.total || prev.total || 0,
-      status: status === "complete" ? "Done!" : status,
-      batch: p.totalBatches || prev.totalBatches || 0,
-      totalBatches: p.totalBatches || prev.totalBatches || 0,
-    }));
-
-    triggerRefresh();
-
-    if (status === "complete") {
-      toast({ title: "Bulk Fix Complete", description: "AI fixes have been applied and pushed to Shopify!" });
-    } else if (status === "stopped") {
-      toast({ title: "Bulk Fix Stopped", description: "Bulk fix was stopped." });
-    } else if (status === "error") {
-      toast({ title: "Bulk Fix Error", description: job?.error || "An error occurred during bulk fix.", variant: "destructive" });
-    }
-  }, [toast, triggerRefresh, stopPolling]);
-
   const pollJob = useCallback((jobId: string) => {
     stopPolling();
     lastLogCountRef.current = 0;
 
-    pollingRef.current = setInterval(async () => {
+    const poll = async () => {
       try {
         const res = await fetch(`/api/jobs/${jobId}`);
         if (!res.ok) return;
@@ -85,10 +46,9 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
         if (!job) return;
 
         const p = job.progress || {};
-        setBulkFixProgress({
+        setProgress({
           current: p.current || 0,
           total: p.total || 0,
-          status: job.status === "running" ? "Processing..." : job.status,
           batch: p.batch || 0,
           totalBatches: p.totalBatches || 0,
         });
@@ -107,18 +67,25 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
           lastLogCountRef.current = logs.length;
         }
 
-        if (p.appliedFixes && p.appliedFixes.length > 0) {
-          setAppliedFixes(p.appliedFixes);
-        }
-
         if (job.status === "complete" || job.status === "error" || job.status === "stopped") {
-          handleJobComplete(job.status, job);
+          stopPolling();
+          jobIdRef.current = null;
+          setPhase(job.status === "complete" ? "done" : "error");
+          triggerRefresh();
+          if (job.status === "complete") {
+            toast({ title: "Bulk Fix Complete", description: "AI fixes applied and pushed to Shopify!" });
+          } else if (job.status === "error") {
+            toast({ title: "Bulk Fix Error", description: job.error || "An error occurred.", variant: "destructive" });
+          }
         }
       } catch (err) {
         console.error("Poll error:", err);
       }
-    }, 1500);
-  }, [stopPolling, handleJobComplete]);
+    };
+
+    poll();
+    pollingRef.current = setInterval(poll, 1500);
+  }, [stopPolling, triggerRefresh, toast]);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,23 +95,12 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
         if (cancelled) return;
         const job = await res.json();
         if (job && job.id) {
-          setBulkFixing(true);
-          setShowProgress(true);
+          setPhase("running");
+          setShowPanel(true);
           jobIdRef.current = job.id;
-          const p = job.progress || {};
-          setBulkFixProgress({
-            current: p.current || 0,
-            total: p.total || 0,
-            status: "Processing...",
-            batch: p.batch || 0,
-            totalBatches: p.totalBatches || 0,
-          });
           if (job.logs && job.logs.length > 0) {
             setProgressLog(job.logs.map((log: any) => ({ message: log.message, type: log.type, timestamp: new Date(log.timestamp) })));
             lastLogCountRef.current = job.logs.length;
-          }
-          if (p.appliedFixes) {
-            setAppliedFixes(p.appliedFixes);
           }
           pollJob(job.id);
         }
@@ -153,28 +109,36 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
       }
     })();
     return () => { cancelled = true; stopPolling(); };
-  }, [pollJob, stopPolling]);
+  }, []);
 
-  const runBulkFix = useCallback(async () => {
-    setBulkFixing(true);
-    setBulkFixProgress({ current: 0, total: 0, status: "Starting...", batch: 0, totalBatches: 0 });
-    setAppliedFixes([]);
-    setProgressLog([]);
-    setShowProgress(true);
+  const handleClick = async () => {
+    console.log("[BulkFix] Button clicked, productIds:", productIds.length);
+
+    if (productIds.length === 0) {
+      toast({ title: "No products to fix", description: "All products look good!", variant: "destructive" });
+      return;
+    }
+
+    setPhase("running");
+    setProgress({ current: 0, total: 0, batch: 0, totalBatches: 0 });
+    setProgressLog([{ message: "Starting AI Bulk Fix...", type: "info", timestamp: new Date() }]);
+    setShowPanel(true);
     lastLogCountRef.current = 0;
 
     try {
+      console.log("[BulkFix] Sending POST request...");
       const response = await fetch("/api/seo/bulk-fix", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productIds }),
       });
 
+      console.log("[BulkFix] Response status:", response.status);
       const data = await response.json();
 
       if (!response.ok) {
         if (response.status === 409 && data.jobId) {
-          setProgressLog(prev => [...prev, { message: "Bulk fix is already running. Connecting...", type: "info" as const, timestamp: new Date() }]);
+          setProgressLog(prev => [...prev, { message: "Already running, reconnecting...", type: "info" as const, timestamp: new Date() }]);
           jobIdRef.current = data.jobId;
           pollJob(data.jobId);
           return;
@@ -182,105 +146,111 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
         throw new Error(data.error || "Failed to start bulk fix");
       }
 
-      setProgressLog(prev => [...prev, { message: `Started! Processing ${productIds.length} product(s)...`, type: "info" as const, timestamp: new Date() }]);
+      console.log("[BulkFix] Job started:", data.jobId);
+      setProgressLog(prev => [...prev, { message: `Processing ${productIds.length} product(s)...`, type: "info" as const, timestamp: new Date() }]);
       jobIdRef.current = data.jobId;
       pollJob(data.jobId);
-    } catch (error) {
-      setProgressLog(prev => [...prev, { message: "Failed to start AI bulk fix", type: "error" as const, timestamp: new Date() }]);
-      toast({ title: "Bulk Fix Failed", description: error instanceof Error ? error.message : "Failed to start. Please try again.", variant: "destructive" });
-      setBulkFixing(false);
-      setShowProgress(false);
+    } catch (error: any) {
+      console.error("[BulkFix] Error:", error);
+      setProgressLog(prev => [...prev, { message: `Error: ${error.message}`, type: "error" as const, timestamp: new Date() }]);
+      toast({ title: "Bulk Fix Failed", description: error.message || "Failed to start.", variant: "destructive" });
+      setPhase("error");
     }
-  }, [toast, pollJob, productIds]);
+  };
 
-  const stopBulkFix = useCallback(async () => {
-    try {
-      if (jobIdRef.current) {
-        await fetch(`/api/jobs/${jobIdRef.current}/stop`, { method: "POST" });
-        setProgressLog(prev => [...prev, { message: "Stopping bulk fix...", type: "info" as const, timestamp: new Date() }]);
-      }
-    } catch (error) {
-      console.error("Error stopping bulk fix:", error);
+  const handleStop = async () => {
+    if (jobIdRef.current) {
+      await fetch(`/api/jobs/${jobIdRef.current}/stop`, { method: "POST" });
+      setProgressLog(prev => [...prev, { message: "Stopping...", type: "info" as const, timestamp: new Date() }]);
     }
-  }, []);
+  };
+
+  const handleDismiss = () => {
+    setShowPanel(false);
+    setPhase("idle");
+    setProgressLog([]);
+  };
 
   useEffect(() => {
     return () => { stopPolling(); };
   }, [stopPolling]);
 
-  const isCompleted = !bulkFixing && showProgress && progressLog.some(l => l.type === "success");
+  const isRunning = phase === "running";
+  const isDone = phase === "done";
+  const isDisabled = isRunning || productIds.length === 0;
 
   return (
-    <div>
-      <div className="flex-gap">
-        {isCompleted ? (
+    <div style={{ width: '100%' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+        {isDone ? (
           <Button
             kind="primary"
             size="sm"
-            onClick={() => { setShowProgress(false); setAppliedFixes([]); setProgressLog([]); }}
+            onClick={handleDismiss}
             renderIcon={() => <CheckCircle className="w-4 h-4" />}
             style={{ background: '#0e6027' }}
           >
-            Done! Fixed successfully
+            Done! Fixes pushed to Shopify
           </Button>
         ) : (
-          <Button
-            kind="secondary"
-            size="sm"
-            onClick={runBulkFix}
-            disabled={bulkFixing || productIds.length === 0}
-            renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-          >
-            {bulkFixing ? `Fixing ${bulkFixProgress.current}/${bulkFixProgress.total}...` : label}
-          </Button>
-        )}
-        {bulkFixing && (
-          <Button
-            kind="danger"
-            size="sm"
-            onClick={stopBulkFix}
-            renderIcon={() => <Square className="w-4 h-4" />}
-          >
-            Stop
-          </Button>
+          <>
+            <Button
+              kind="primary"
+              size="sm"
+              onClick={handleClick}
+              disabled={isDisabled}
+              renderIcon={() => isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+            >
+              {isRunning
+                ? progress.total > 0
+                  ? `Fixing ${progress.current}/${progress.total}...`
+                  : "Starting..."
+                : `${label} (${productIds.length})`}
+            </Button>
+            {isRunning && (
+              <Button kind="danger--tertiary" size="sm" onClick={handleStop}>
+                Stop
+              </Button>
+            )}
+          </>
         )}
       </div>
-      {showProgress && (
-        <div style={{ marginTop: '0.5rem', border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem', background: 'var(--cds-layer-02)' }}>
+
+      {showPanel && (
+        <div style={{ marginTop: '0.75rem', border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem', background: 'var(--cds-layer-02)' }}>
           <div style={{ marginBottom: '0.5rem' }}>
             <div className="text-sm font-medium flex-gap">
-              {bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />}
-              {bulkFixing
-                ? bulkFixProgress.total > 0
-                  ? `Processing ${bulkFixProgress.current}/${bulkFixProgress.total} products`
-                  : "Starting..."
-                : isCompleted ? "All fixes applied!" : "Finished"}
+              {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />}
+              {isRunning
+                ? progress.total > 0
+                  ? `Processing ${progress.current} of ${progress.total} products...`
+                  : "Connecting to AI..."
+                : "All fixes applied and pushed to Shopify!"}
             </div>
           </div>
-          {bulkFixProgress.total > 0 && (
+          {progress.total > 0 && (
             <ProgressBar
-              value={bulkFixProgress.total > 0 ? (bulkFixProgress.current / bulkFixProgress.total) * 100 : 0}
-              label={`${bulkFixProgress.current} / ${bulkFixProgress.total} products`}
-              helperText={bulkFixProgress.totalBatches > 0 ? `Batch ${bulkFixProgress.batch} of ${bulkFixProgress.totalBatches}` : undefined}
+              value={progress.total > 0 ? (progress.current / progress.total) * 100 : 0}
+              label={`${progress.current} / ${progress.total} products`}
+              helperText={progress.totalBatches > 0 ? `Batch ${progress.batch} of ${progress.totalBatches}` : undefined}
             />
           )}
           <div
             ref={logContainerRef}
             className="progress-log"
-            style={{ marginTop: '0.5rem', maxHeight: '200px', overflowY: 'auto' }}
+            style={{ marginTop: '0.5rem', maxHeight: '200px', overflowY: 'auto', fontSize: '0.75rem', fontFamily: 'var(--cds-font-family-mono, monospace)' }}
           >
-            {progressLog.length === 0 ? (
-              <p className="text-secondary text-center text-xs" style={{ padding: '1rem 0' }}>
-                {bulkFixing ? "Connecting to AI..." : "No log entries"}
-              </p>
-            ) : (
-              progressLog.map((entry, index) => (
-                <div key={index} className={`progress-log-entry ${entry.type}`}>
-                  <span style={{ opacity: 0.5, marginRight: '0.5rem' }}>{entry.timestamp.toLocaleTimeString()}</span>
-                  {entry.message}
-                </div>
-              ))
-            )}
+            {progressLog.map((entry, index) => (
+              <div key={index} style={{
+                padding: '2px 4px',
+                color: entry.type === 'error' ? '#da1e28' : entry.type === 'success' ? '#0e6027' : 'inherit',
+                borderLeft: entry.type === 'success' ? '2px solid #0e6027' : entry.type === 'error' ? '2px solid #da1e28' : '2px solid transparent',
+                paddingLeft: '6px',
+              }}>
+                <span style={{ opacity: 0.4, marginRight: '0.5rem' }}>{entry.timestamp.toLocaleTimeString()}</span>
+                {entry.message}
+              </div>
+            ))}
           </div>
         </div>
       )}
