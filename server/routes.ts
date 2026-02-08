@@ -19,7 +19,7 @@ import {
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport, analyzeInterlinking } from "./seo-tools";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, generateDestuffedDescription, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, generateDestuffedDescription, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions, identifyProductFromImage, detectDuplicates, identifyFromText } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 import { analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
@@ -1072,6 +1072,129 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error stopping job:", error);
       res.status(500).json({ error: "Failed to stop job" });
+    }
+  });
+
+  app.post("/api/ai/identify/image", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      const { productId } = req.body;
+      if (!productId) return res.status(400).json({ error: "productId is required" });
+
+      const product = await storage.getProduct(productId);
+      if (!product || product.shopId !== shop.id) return res.status(404).json({ error: "Product not found" });
+      if (!product.imageUrl) return res.status(400).json({ error: "Product has no image" });
+
+      console.log(`[AI Identify] Analyzing image for product: ${product.title}`);
+      const result = await identifyProductFromImage(
+        product.imageUrl,
+        product.title || "",
+        product.productType || "",
+        product.vendor || ""
+      );
+
+      res.json({ productId: product.id, productTitle: product.title, imageUrl: product.imageUrl, ...result });
+    } catch (error: any) {
+      console.error("Error in image identification:", error);
+      res.status(500).json({ error: error.message || "Failed to identify product from image" });
+    }
+  });
+
+  app.post("/api/ai/identify/batch-images", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      const { productIds, limit: batchLimit } = req.body;
+      const products = await storage.getProducts(shop.id);
+      let toIdentify = productIds
+        ? products.filter((p: any) => productIds.includes(p.id) && p.imageUrl)
+        : products.filter((p: any) => p.imageUrl);
+
+      const maxBatch = Math.min(batchLimit || 20, 50);
+      const total = toIdentify.length;
+      toIdentify = toIdentify.slice(0, maxBatch);
+
+      const results: any[] = [];
+      for (const product of toIdentify) {
+        try {
+          const result = await identifyProductFromImage(
+            product.imageUrl!,
+            product.title || "",
+            product.productType || "",
+            product.vendor || ""
+          );
+          results.push({ productId: product.id, productTitle: product.title, imageUrl: product.imageUrl, ...result });
+        } catch (err: any) {
+          results.push({ productId: product.id, productTitle: product.title, error: err.message });
+        }
+        await new Promise(r => setTimeout(r, 300));
+      }
+
+      res.json({ results, processed: toIdentify.length, total });
+    } catch (error: any) {
+      console.error("Error in batch image identification:", error);
+      res.status(500).json({ error: error.message || "Failed to identify products" });
+    }
+  });
+
+  app.post("/api/ai/identify/duplicates", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      const products = await storage.getProducts(shop.id);
+      console.log(`[AI Identify] Scanning ${products.length} products for duplicates`);
+
+      const groups = await detectDuplicates(products);
+      res.json({ groups, totalProducts: products.length, duplicateGroups: groups.length });
+    } catch (error: any) {
+      console.error("Error in duplicate detection:", error);
+      res.status(500).json({ error: error.message || "Failed to detect duplicates" });
+    }
+  });
+
+  app.post("/api/ai/identify/text", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      const { text, url } = req.body;
+      if (!text && !url) return res.status(400).json({ error: "text or url is required" });
+
+      let inputText = text || "";
+      if (url && !text) {
+        inputText = `Product URL: ${url}`;
+      } else if (url && text) {
+        inputText = `${text}\n\nSource URL: ${url}`;
+      }
+
+      const products = await storage.getProducts(shop.id);
+      console.log(`[AI Identify] Identifying product from text input`);
+
+      const result = await identifyFromText(inputText, products);
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error in text identification:", error);
+      res.status(500).json({ error: error.message || "Failed to identify product from text" });
     }
   });
 

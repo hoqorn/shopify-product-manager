@@ -45,6 +45,7 @@ import Categories from "@/pages/categories";
 import CategorySeo from "@/pages/category-seo";
 import SeoTools from "@/pages/seo/index";
 import Redirects from "@/pages/redirects";
+import AiIdentify from "@/pages/ai-identify";
 
 function AppRouter() {
   return (
@@ -57,6 +58,7 @@ function AppRouter() {
       <Route path="/categories/seo" component={CategorySeo} />
       <Route path="/seo"><Redirect to="/seo-tools/audit" /></Route>
       <Route path="/seo-tools/:tab?" component={SeoTools} />
+      <Route path="/ai-identify" component={AiIdentify} />
       <Route path="/redirects" component={Redirects} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />
@@ -169,6 +171,15 @@ function AppNavigation() {
               <SideNavMenuItem href="/seo-tools/interlink" isActive={location === "/seo-tools/interlink"} onClick={go("/seo-tools/interlink")} data-testid="nav-sub-interlinking">Interlinking</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/export" isActive={location === "/seo-tools/export"} onClick={go("/seo-tools/export")} data-testid="nav-sub-export">Export</SideNavMenuItem>
             </SideNavMenu>
+
+            <SideNavLink
+              href="/ai-identify"
+              isActive={isActive("/ai-identify")}
+              onClick={go("/ai-identify")}
+              data-testid="nav-ai-identify"
+            >
+              AI Identifier
+            </SideNavLink>
 
             <SideNavLink
               href="/redirects"

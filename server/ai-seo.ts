@@ -645,6 +645,304 @@ Generate 3 helpful FAQs:`;
   }
 }
 
+function detectImageMimeType(url: string): string {
+  const lower = url.toLowerCase().split("?")[0];
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  return "image/jpeg";
+}
+
+export async function generateVisionCompletion(
+  client: AiClient,
+  systemPrompt: string,
+  userPrompt: string,
+  imageUrl: string,
+  maxTokens: number = 1000
+): Promise<string> {
+  if (client.gemini) {
+    const mimeType = detectImageMimeType(imageUrl);
+    const response = await client.gemini.models.generateContent({
+      model: client.model,
+      contents: [{
+        role: "user",
+        parts: [
+          { text: `${systemPrompt}\n\n${userPrompt}` },
+          { fileData: { fileUri: imageUrl, mimeType } },
+        ],
+      }],
+      config: { maxOutputTokens: maxTokens, temperature: 0.5 },
+    });
+    return response.text?.trim() || "";
+  } else if (client.openai) {
+    const response = await client.openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: userPrompt },
+            { type: "image_url", image_url: { url: imageUrl, detail: "low" } },
+          ],
+        },
+      ],
+      max_tokens: maxTokens,
+      temperature: 0.5,
+    });
+    return response.choices[0]?.message?.content?.trim() || "";
+  }
+  throw new Error("No AI client configured");
+}
+
+export interface ProductIdentification {
+  productType: string;
+  keyFeatures: string[];
+  suggestedCategory: string;
+  suggestedTitle: string;
+  material: string;
+  targetAudience: string;
+  confidence: number;
+}
+
+export async function identifyProductFromImage(
+  imageUrl: string,
+  currentTitle: string,
+  currentType: string,
+  vendor: string
+): Promise<ProductIdentification> {
+  const client = getAiClient(currentAiSettings);
+
+  const systemPrompt = `You are a product identification AI. Analyze the product image and return a JSON object with these exact keys:
+{
+  "productType": "specific product category",
+  "keyFeatures": ["feature1", "feature2", "feature3"],
+  "suggestedCategory": "broad category > subcategory",
+  "suggestedTitle": "SEO-optimized product title (30-60 chars)",
+  "material": "primary material or N/A",
+  "targetAudience": "who this product is for",
+  "confidence": 0.0-1.0
+}
+Only return valid JSON. No markdown, no explanation.`;
+
+  const userPrompt = `Current product info:
+- Title: "${currentTitle}"
+- Type: "${currentType || 'Unknown'}"
+- Vendor: "${vendor || 'Unknown'}"
+
+Analyze the product image and identify what this product is. Return JSON.`;
+
+  const raw = await generateVisionCompletion(client, systemPrompt, userPrompt, imageUrl, 500);
+
+  try {
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("No JSON found");
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      productType: parsed.productType || "Unknown",
+      keyFeatures: Array.isArray(parsed.keyFeatures) ? parsed.keyFeatures : [],
+      suggestedCategory: parsed.suggestedCategory || "Uncategorized",
+      suggestedTitle: parsed.suggestedTitle || currentTitle,
+      material: parsed.material || "N/A",
+      targetAudience: parsed.targetAudience || "General",
+      confidence: typeof parsed.confidence === "number" ? parsed.confidence : 0.5,
+    };
+  } catch {
+    return {
+      productType: "Unknown",
+      keyFeatures: [],
+      suggestedCategory: "Uncategorized",
+      suggestedTitle: currentTitle,
+      material: "N/A",
+      targetAudience: "General",
+      confidence: 0,
+    };
+  }
+}
+
+export interface DuplicateGroup {
+  products: Array<{ id: string; title: string; imageUrl: string | null; handle: string | null }>;
+  similarity: number;
+  reason: string;
+}
+
+export async function detectDuplicates(
+  products: Product[]
+): Promise<DuplicateGroup[]> {
+  if (products.length < 2) return [];
+
+  const titleWords = (text: string): Set<string> => {
+    return new Set(
+      text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/)
+        .filter(w => w.length > 2 && !new Set(["the", "and", "for", "with", "this", "that", "from"]).has(w))
+    );
+  };
+
+  const jaccard = (a: Set<string>, b: Set<string>): number => {
+    const aArr = Array.from(a);
+    const bArr = Array.from(b);
+    const intersection = aArr.filter(x => b.has(x));
+    const unionSet = new Set(aArr.concat(bArr));
+    return unionSet.size > 0 ? intersection.length / unionSet.size : 0;
+  };
+
+  const candidates: Array<{ i: number; j: number; similarity: number; sharedWords: string[] }> = [];
+
+  for (let i = 0; i < products.length; i++) {
+    const wordsI = titleWords(products[i].title || "");
+    for (let j = i + 1; j < products.length; j++) {
+      const wordsJ = titleWords(products[j].title || "");
+      const sim = jaccard(wordsI, wordsJ);
+      if (sim >= 0.4) {
+        const shared = Array.from(wordsI).filter(w => wordsJ.has(w));
+        candidates.push({ i, j, similarity: Math.round(sim * 100), sharedWords: shared });
+      }
+    }
+  }
+
+  if (candidates.length === 0) return [];
+
+  const client = getAiClient(currentAiSettings);
+  const groups: DuplicateGroup[] = [];
+
+  const candidateList = candidates.slice(0, 20).map(c => ({
+    product1: { id: products[c.i].id, title: products[c.i].title },
+    product2: { id: products[c.j].id, title: products[c.j].title },
+    similarity: c.similarity,
+    sharedWords: c.sharedWords,
+  }));
+
+  const systemPrompt = `You are a product deduplication expert. Given pairs of products with similarity scores, determine which are true duplicates vs. just similar products.
+
+Return a JSON array of confirmed duplicate groups:
+[{"productIds": ["id1", "id2"], "similarity": 85, "reason": "Same product, different color variant"}]
+
+Only include pairs that are genuinely the same product (just different variants, colors, sizes, or listings). Skip pairs that are different products that happen to share keywords.
+Return valid JSON array only.`;
+
+  const userPrompt = `Candidate duplicate pairs:\n${JSON.stringify(candidateList, null, 2)}\n\nWhich of these are actual duplicates?`;
+
+  const raw = await generateCompletion(client, systemPrompt, userPrompt, 1000);
+
+  try {
+    const jsonMatch = raw.match(/\[[\s\S]*\]/);
+    if (!jsonMatch) return candidates.slice(0, 10).map(c => ({
+      products: [
+        { id: products[c.i].id, title: products[c.i].title || "", imageUrl: products[c.i].imageUrl, handle: products[c.i].handle },
+        { id: products[c.j].id, title: products[c.j].title || "", imageUrl: products[c.j].imageUrl, handle: products[c.j].handle },
+      ],
+      similarity: c.similarity,
+      reason: `${c.similarity}% title word overlap (${c.sharedWords.join(", ")})`,
+    }));
+
+    const parsed = JSON.parse(jsonMatch[0]);
+    const productMap = new Map(products.map(p => [p.id, p]));
+
+    for (const group of parsed) {
+      if (!Array.isArray(group.productIds) || group.productIds.length < 2) continue;
+      const groupProducts = group.productIds
+        .map((id: string) => productMap.get(id))
+        .filter(Boolean)
+        .map((p: any) => ({ id: p.id, title: p.title || "", imageUrl: p.imageUrl, handle: p.handle }));
+
+      if (groupProducts.length >= 2) {
+        groups.push({
+          products: groupProducts,
+          similarity: group.similarity || 50,
+          reason: group.reason || "AI-detected duplicate",
+        });
+      }
+    }
+  } catch {
+    return candidates.slice(0, 10).map(c => ({
+      products: [
+        { id: products[c.i].id, title: products[c.i].title || "", imageUrl: products[c.i].imageUrl, handle: products[c.i].handle },
+        { id: products[c.j].id, title: products[c.j].title || "", imageUrl: products[c.j].imageUrl, handle: products[c.j].handle },
+      ],
+      similarity: c.similarity,
+      reason: `${c.similarity}% title word overlap (${c.sharedWords.join(", ")})`,
+    }));
+  }
+
+  return groups;
+}
+
+export interface TextIdentifyResult {
+  identifiedProduct: string;
+  productType: string;
+  keyFeatures: string[];
+  suggestedCategory: string;
+  matchingProducts: Array<{ id: string; title: string; similarity: number; reason: string }>;
+}
+
+export async function identifyFromText(
+  inputText: string,
+  products: Product[]
+): Promise<TextIdentifyResult> {
+  const client = getAiClient(currentAiSettings);
+
+  const productList = products.map(p => ({
+    id: p.id,
+    title: p.title,
+    type: p.productType || "",
+  }));
+
+  const systemPrompt = `You are a product identification AI. Given text describing a product, identify what it is and find matching products from the store inventory.
+
+Return JSON:
+{
+  "identifiedProduct": "What the product is",
+  "productType": "Product category",
+  "keyFeatures": ["feature1", "feature2"],
+  "suggestedCategory": "category > subcategory",
+  "matchingProductIds": [{"id": "...", "similarity": 85, "reason": "why it matches"}]
+}
+Only return valid JSON.`;
+
+  const userPrompt = `INPUT TEXT:
+${inputText.substring(0, 2000)}
+
+STORE PRODUCTS:
+${JSON.stringify(productList, null, 2)}
+
+Identify the product and find matching items from the store.`;
+
+  const raw = await generateCompletion(client, systemPrompt, userPrompt, 1000);
+
+  try {
+    const jsonMatch = raw.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error("No JSON");
+    const parsed = JSON.parse(jsonMatch[0]);
+
+    const productMap = new Map(products.map(p => [p.id, p]));
+    const matches = (parsed.matchingProductIds || [])
+      .filter((m: any) => m.id && productMap.has(m.id))
+      .map((m: any) => ({
+        id: m.id,
+        title: productMap.get(m.id)?.title || "",
+        similarity: m.similarity || 50,
+        reason: m.reason || "AI match",
+      }));
+
+    return {
+      identifiedProduct: parsed.identifiedProduct || "Unknown",
+      productType: parsed.productType || "Unknown",
+      keyFeatures: Array.isArray(parsed.keyFeatures) ? parsed.keyFeatures : [],
+      suggestedCategory: parsed.suggestedCategory || "Uncategorized",
+      matchingProducts: matches,
+    };
+  } catch {
+    return {
+      identifiedProduct: "Could not identify",
+      productType: "Unknown",
+      keyFeatures: [],
+      suggestedCategory: "Uncategorized",
+      matchingProducts: [],
+    };
+  }
+}
+
 export interface CategorySuggestion {
   name: string;
   handle: string;
