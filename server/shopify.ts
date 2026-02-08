@@ -8,7 +8,7 @@ if (process.env.SHOPIFY_API_KEY && process.env.SHOPIFY_API_SECRET) {
   shopify = shopifyApi({
     apiKey: process.env.SHOPIFY_API_KEY,
     apiSecretKey: process.env.SHOPIFY_API_SECRET,
-    scopes: ["read_products", "write_products", "write_inventory", "read_inventory", "read_locations"],
+    scopes: ["read_products", "write_products", "write_inventory", "read_inventory", "read_locations", "read_content", "write_content"],
     hostName: process.env.REPLIT_DEV_DOMAIN?.replace("https://", "") || "localhost",
     apiVersion: ApiVersion.January25,
     isEmbeddedApp: false,
@@ -249,7 +249,7 @@ export async function updateShopifyProduct(
 }
 
 export function getAuthUrl(shop: string, redirectUri: string, state: string): string {
-  const scopes = "read_products,write_products,write_inventory,read_inventory,read_locations";
+  const scopes = "read_products,write_products,write_inventory,read_inventory,read_locations,read_content,write_content";
   const apiKey = process.env.SHOPIFY_API_KEY;
   
   return `https://${shop}/admin/oauth/authorize?client_id=${apiKey}&scope=${scopes}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}`;
@@ -615,6 +615,114 @@ export async function fetchShopifyCollectionsWithDetails(
   }
 
   return collections;
+}
+
+export async function createShopifyRedirect(
+  shopDomain: string,
+  accessToken: string,
+  oldPath: string,
+  newPath: string
+): Promise<{ id: number; path: string; target: string } | null> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = createRestClient(session);
+    const response = await client.post({
+      path: "redirects",
+      data: {
+        redirect: {
+          path: oldPath,
+          target: newPath,
+        },
+      },
+    });
+
+    const redirect = (response.body as any).redirect;
+    return {
+      id: redirect.id,
+      path: redirect.path,
+      target: redirect.target,
+    };
+  } catch (error: any) {
+    if (error?.response?.code === 422) {
+      console.warn(`Redirect already exists or invalid: ${oldPath} -> ${newPath}`);
+      return null;
+    }
+    console.error("Error creating Shopify redirect:", error);
+    return null;
+  }
+}
+
+export async function fetchShopifyRedirects(
+  shopDomain: string,
+  accessToken: string
+): Promise<Array<{ id: number; path: string; target: string }>> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = createRestClient(session);
+    const allRedirects: Array<{ id: number; path: string; target: string }> = [];
+    let pageInfo: string | undefined = undefined;
+
+    do {
+      const apiResponse = await client.get({
+        path: "redirects",
+        query: pageInfo ? { limit: "250", page_info: pageInfo } : { limit: "250" },
+      });
+
+      const redirects = (apiResponse.body as any).redirects || [];
+      allRedirects.push(...redirects.map((r: any) => ({ id: r.id, path: r.path, target: r.target })));
+
+      const headers = apiResponse.headers as Record<string, string> | undefined;
+      const headerLink: string | undefined = headers?.["link"];
+      if (headerLink && headerLink.includes('rel="next"')) {
+        const matchResult = headerLink.match(/page_info=([^>]+)>; rel="next"/);
+        pageInfo = matchResult?.[1];
+      } else {
+        pageInfo = undefined;
+      }
+    } while (pageInfo);
+
+    return allRedirects;
+  } catch (error) {
+    console.error("Error fetching Shopify redirects:", error);
+    return [];
+  }
+}
+
+export async function deleteShopifyRedirect(
+  shopDomain: string,
+  accessToken: string,
+  redirectId: string
+): Promise<boolean> {
+  try {
+    const session = new Session({
+      id: shopDomain,
+      shop: shopDomain,
+      state: "",
+      isOnline: false,
+      accessToken,
+    });
+
+    const client = createRestClient(session);
+    await client.delete({ path: `redirects/${redirectId}` });
+    return true;
+  } catch (error) {
+    console.error("Error deleting Shopify redirect:", error);
+    return false;
+  }
 }
 
 // Update a collection's description in Shopify

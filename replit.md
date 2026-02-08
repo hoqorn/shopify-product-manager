@@ -52,6 +52,7 @@ The server handles Shopify OAuth flow, product synchronization, and inventory ma
 Database tables:
 - `shops`: Connected Shopify store credentials and configuration
 - `products`: Synchronized product data including inventory levels
+- `url_redirects`: URL redirect tracking (old path, new path, Shopify redirect ID, status)
 - `syncLogs`: History of sync operations
 - `productBackups`: Product data backups with timestamps and metadata
 - `shopSettings`: SEO settings stored as JSON per shop
@@ -72,7 +73,7 @@ Database tables:
 - **State Management**: Server-side state token generation for OAuth security (one-time use with TTL)
 - **HMAC Validation**: Cryptographic verification of all OAuth callbacks
 - **Timestamp Validation**: 5-minute window for OAuth request freshness
-- **Scopes**: `read_products`, `write_products`, `write_inventory`, `read_inventory`, `read_locations`
+- **Scopes**: `read_products`, `write_products`, `write_inventory`, `read_inventory`, `read_locations`, `read_content`, `write_content`
 
 ### Key Features
 - **Product Import**: Sync products from Shopify with full pagination support
@@ -86,6 +87,7 @@ Database tables:
 - **Product Interlinking**: Internal link suggestion engine
 - **SEO Settings**: Comprehensive settings management (20 setting categories)
 - **Full SEO Cleanup**: Comprehensive AI-powered cleanup that analyzes all products, generates fixes for titles, descriptions, handles, product types, meta descriptions, alt text, image filenames, and internal links, then pushes all changes to Shopify
+- **URL Redirects**: Automatic URL redirect creation when product handles change, synced to Shopify
 - **Quick Test Mode**: Toggle to limit SEO analysis to 2 products for fast verification
 
 ### Build & Deployment
@@ -120,6 +122,7 @@ Database tables:
 - **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
 
 ## Recent Changes
+- 2026-02-08: URL Redirects feature - Automatic URL redirect creation when product handles change during SEO fixes (single fix, bulk fix). Redirects synced to Shopify via Redirect API. New Redirects page with Carbon UI for viewing/managing/deleting redirects. Added `url_redirects` table, Shopify redirect API functions (create/list/delete), updated OAuth scopes with `read_content, write_content`. Frontend at `client/src/pages/redirects.tsx`.
 - 2026-02-07: Modularized SEO Tools page - Split monolithic 3,112-line seo-tools.tsx into 12 individual tab files under client/src/pages/seo/, shared hooks (use-seo-context.ts, use-sse-job.ts), and shared components (shared.tsx, BulkFixButton.tsx, AiFixButton.tsx). Main page at client/src/pages/seo/index.tsx with tab routing. Old seo-tools.tsx and seo.tsx removed. All backend APIs unchanged.
 - 2026-02-07: SSE resilience for mobile - Added auto-reconnection with exponential backoff (max 5 retries) for both CleanupTab and BulkFixButton SSE connections. Added 10-second health check polling as SSE fallback. Added stale job detection: jobs inactive for 5+ minutes auto-marked as error to prevent orphaned jobs blocking new runs. Fixed race condition where reconnect could fire after job completion.
 - 2026-02-07: Fixed SEO audit/fix cycle - Fixes now actually stick. Root causes: 1) Description audit was using meta description char rules on body HTML (fixed to 50-word minimum matching cleanup threshold), 2) AI title generation had no hard min/max enforcement (now enforces 30-60 chars with fallback padding using vendor/product type), 3) AI handle generation didn't validate against cleanup rules (now checks word count <=5, random chars, max 80), 4) Local DB was updated with AI-generated values instead of Shopify's actual response (now uses Shopify response data).

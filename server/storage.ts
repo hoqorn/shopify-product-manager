@@ -7,7 +7,8 @@ import {
   type SeoAudit, type InsertSeoAudit,
   type ShopSettings,
   type ProductBackup, type InsertProductBackup,
-  shops, products, productImages, syncLogs, seoIssues, seoAudits, shopSettings, productBackups
+  type UrlRedirect, type InsertUrlRedirect,
+  shops, products, productImages, syncLogs, seoIssues, seoAudits, shopSettings, productBackups, urlRedirects
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, desc, and, inArray } from "drizzle-orm";
@@ -73,6 +74,11 @@ export interface IStorage {
   createBackup(backup: InsertProductBackup): Promise<ProductBackup>;
   deleteBackup(id: string): Promise<void>;
   restoreBackup(id: string): Promise<{ restoredCount: number }>;
+
+  // URL Redirect operations
+  getRedirects(shopId: string): Promise<UrlRedirect[]>;
+  createRedirect(redirect: InsertUrlRedirect): Promise<UrlRedirect>;
+  deleteRedirect(id: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -333,6 +339,20 @@ export class DatabaseStorage implements IStorage {
     }
 
     return { restoredCount };
+  }
+
+  // URL Redirect operations
+  async getRedirects(shopId: string): Promise<UrlRedirect[]> {
+    return db.select().from(urlRedirects).where(eq(urlRedirects.shopId, shopId)).orderBy(desc(urlRedirects.createdAt));
+  }
+
+  async createRedirect(redirect: InsertUrlRedirect): Promise<UrlRedirect> {
+    const [newRedirect] = await db.insert(urlRedirects).values(redirect).returning();
+    return newRedirect;
+  }
+
+  async deleteRedirect(id: string): Promise<void> {
+    await db.delete(urlRedirects).where(eq(urlRedirects.id, id));
   }
 }
 

@@ -161,6 +161,21 @@ export const insertBackgroundJobSchema = createInsertSchema(backgroundJobs).omit
 export type InsertBackgroundJob = z.infer<typeof insertBackgroundJobSchema>;
 export type BackgroundJob = typeof backgroundJobs.$inferSelect;
 
+export const urlRedirects = pgTable("url_redirects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  shopId: varchar("shop_id").notNull().references(() => shops.id),
+  productId: varchar("product_id").references(() => products.id),
+  oldPath: text("old_path").notNull(),
+  newPath: text("new_path").notNull(),
+  shopifyRedirectId: text("shopify_redirect_id"),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertUrlRedirectSchema = createInsertSchema(urlRedirects).omit({ id: true, createdAt: true });
+export type InsertUrlRedirect = z.infer<typeof insertUrlRedirectSchema>;
+export type UrlRedirect = typeof urlRedirects.$inferSelect;
+
 export const insertUserSchema = createInsertSchema(users).pick({
   username: true,
   password: true,

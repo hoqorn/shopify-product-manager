@@ -44,6 +44,7 @@ import ApiIntegrations from "@/pages/api-integrations";
 import Categories from "@/pages/categories";
 import CategorySeo from "@/pages/category-seo";
 import SeoTools from "@/pages/seo/index";
+import Redirects from "@/pages/redirects";
 
 function AppRouter() {
   return (
@@ -56,6 +57,7 @@ function AppRouter() {
       <Route path="/categories/seo" component={CategorySeo} />
       <Route path="/seo"><Redirect to="/seo-tools/audit" /></Route>
       <Route path="/seo-tools/:tab?" component={SeoTools} />
+      <Route path="/redirects" component={Redirects} />
       <Route path="/sync" component={Sync} />
       <Route path="/backups" component={Backups} />
       <Route path="/api-integrations" component={ApiIntegrations} />
@@ -167,6 +169,15 @@ function AppNavigation() {
               <SideNavMenuItem href="/seo-tools/interlink" isActive={location === "/seo-tools/interlink"} onClick={go("/seo-tools/interlink")} data-testid="nav-sub-interlinking">Interlinking</SideNavMenuItem>
               <SideNavMenuItem href="/seo-tools/export" isActive={location === "/seo-tools/export"} onClick={go("/seo-tools/export")} data-testid="nav-sub-export">Export</SideNavMenuItem>
             </SideNavMenu>
+
+            <SideNavLink
+              href="/redirects"
+              isActive={isActive("/redirects")}
+              onClick={go("/redirects")}
+              data-testid="nav-redirects"
+            >
+              Redirects
+            </SideNavLink>
 
             <SideNavLink
               href="/sync"

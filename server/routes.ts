@@ -13,6 +13,9 @@ import {
   updateShopifyProduct,
   replaceProductImage,
   fetchProductImageId,
+  createShopifyRedirect,
+  fetchShopifyRedirects,
+  deleteShopifyRedirect,
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport, analyzeInterlinking } from "./seo-tools";
@@ -21,6 +24,33 @@ import { type SettingsSection, defaultSettings } from "@shared/settings-defaults
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 import { analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
 import { createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, getJob, getJobRaw, getJobStatus, stopJob, updateJobStatus, markStaleJobsAsError } from "./jobs";
+
+async function autoCreateRedirect(
+  shopDomain: string,
+  accessToken: string,
+  shopId: string,
+  productId: string,
+  oldHandle: string | null,
+  newHandle: string
+): Promise<void> {
+  if (!oldHandle || oldHandle === newHandle) return;
+  const oldPath = `/products/${oldHandle}`;
+  const newPath = `/products/${newHandle}`;
+  try {
+    const shopifyRedirect = await createShopifyRedirect(shopDomain, accessToken, oldPath, newPath);
+    await storage.createRedirect({
+      shopId,
+      productId,
+      oldPath,
+      newPath,
+      shopifyRedirectId: shopifyRedirect?.id?.toString() || null,
+      status: shopifyRedirect ? "active" : "local_only",
+    });
+    console.log(`URL redirect created: ${oldPath} -> ${newPath}`);
+  } catch (err) {
+    console.error(`Failed to create redirect ${oldPath} -> ${newPath}:`, err);
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -549,12 +579,20 @@ export async function registerRoutes(
         shopifyUpdates.images = [{ id: parseInt(product.imageId), alt: updates.imageAlt }];
       }
 
-      await updateShopifyProduct(
+      const shopifyResponse = await updateShopifyProduct(
         shop.shopDomain,
         shop.accessToken,
         product.shopifyProductId,
         shopifyUpdates
       );
+
+      const actualHandle = shopifyResponse?.handle || updates.handle;
+      if (actualHandle && actualHandle !== product.handle && product.handle) {
+        await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, product.id, product.handle, actualHandle);
+      }
+      if (actualHandle && updates.handle) {
+        updates.handle = actualHandle;
+      }
 
       // Update local database
       const updatedProduct = await storage.updateProduct(req.params.id, updates);
@@ -1267,10 +1305,15 @@ export async function registerRoutes(
                 seoUpdates
               );
 
+              const finalHandle = shopifyResponse?.handle || handle;
+              if (finalHandle !== product.handle && product.handle) {
+                await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, productId, product.handle, finalHandle);
+              }
+
               const localUpdate: Record<string, any> = {
                 title: shopifyResponse?.title || title,
                 description: shopifyResponse?.body_html || description,
-                handle: shopifyResponse?.handle || handle,
+                handle: finalHandle,
               };
               if (!imageApplied && imageAlt) {
                 localUpdate.imageAlt = imageAlt;
@@ -2448,6 +2491,83 @@ Be specific with numbers and product names when available. Focus on actionable i
     } catch (error) {
       console.error("Error restoring backup:", error);
       res.status(500).json({ error: "Failed to restore backup" });
+    }
+  });
+
+  // URL Redirects API
+  app.get("/api/redirects", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const redirects = await storage.getRedirects(shop.id);
+      res.json(redirects);
+    } catch (error) {
+      console.error("Error fetching redirects:", error);
+      res.status(500).json({ error: "Failed to fetch redirects" });
+    }
+  });
+
+  app.get("/api/redirects/sync", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const shopifyRedirects = await fetchShopifyRedirects(shop.shopDomain, shop.accessToken);
+      res.json({ redirects: shopifyRedirects, count: shopifyRedirects.length });
+    } catch (error) {
+      console.error("Error syncing redirects from Shopify:", error);
+      res.status(500).json({ error: "Failed to sync redirects from Shopify" });
+    }
+  });
+
+  app.post("/api/redirects", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const { oldPath, newPath } = req.body;
+      if (!oldPath || !newPath) {
+        return res.status(400).json({ error: "Both oldPath and newPath are required" });
+      }
+      const shopifyRedirect = await createShopifyRedirect(shop.shopDomain, shop.accessToken, oldPath, newPath);
+      const redirect = await storage.createRedirect({
+        shopId: shop.id,
+        productId: null,
+        oldPath,
+        newPath,
+        shopifyRedirectId: shopifyRedirect?.id?.toString() || null,
+        status: shopifyRedirect ? "active" : "failed",
+      });
+      res.json(redirect);
+    } catch (error) {
+      console.error("Error creating redirect:", error);
+      res.status(500).json({ error: "Failed to create redirect" });
+    }
+  });
+
+  app.delete("/api/redirects/:id", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop || !shop.accessToken) {
+        return res.status(400).json({ error: "No shop connected" });
+      }
+      const redirects = await storage.getRedirects(shop.id);
+      const redirect = redirects.find(r => r.id === req.params.id);
+      if (!redirect) {
+        return res.status(404).json({ error: "Redirect not found" });
+      }
+      if (redirect.shopifyRedirectId) {
+        await deleteShopifyRedirect(shop.shopDomain, shop.accessToken, redirect.shopifyRedirectId);
+      }
+      await storage.deleteRedirect(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting redirect:", error);
+      res.status(500).json({ error: "Failed to delete redirect" });
     }
   });
 
