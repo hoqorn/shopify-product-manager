@@ -53,9 +53,10 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
     }, []),
     onFinished: useCallback((status: string) => {
       setBulkFixing(false);
+      setBulkFixProgress(prev => ({ ...prev, status: status === "complete" ? "Done!" : status }));
       triggerRefresh();
       if (status === "complete") {
-        toast({ title: "Bulk Fix Complete", description: "AI fixes have been applied successfully!" });
+        toast({ title: "Bulk Fix Complete", description: "AI fixes have been applied and pushed to Shopify!" });
       } else if (status === "stopped") {
         toast({ title: "Bulk Fix Stopped", description: "Bulk fix was stopped." });
       } else if (status === "error") {
@@ -147,18 +148,32 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
     }
   }, [jobIdRef]);
 
+  const isCompleted = !bulkFixing && showProgress && appliedFixes.length > 0;
+
   return (
     <div>
       <div className="flex-gap">
-        <Button
-          kind="secondary"
-          size="sm"
-          onClick={runBulkFix}
-          disabled={bulkFixing || productIds.length === 0}
-          renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
-        >
-          {bulkFixing ? `Fixing ${bulkFixProgress.current}/${bulkFixProgress.total}...` : label}
-        </Button>
+        {isCompleted ? (
+          <Button
+            kind="primary"
+            size="sm"
+            onClick={() => { setShowProgress(false); setAppliedFixes([]); }}
+            renderIcon={() => <CheckCircle className="w-4 h-4" />}
+            style={{ background: '#0e6027' }}
+          >
+            Done! {appliedFixes.length} products fixed
+          </Button>
+        ) : (
+          <Button
+            kind="secondary"
+            size="sm"
+            onClick={runBulkFix}
+            disabled={bulkFixing || productIds.length === 0}
+            renderIcon={() => bulkFixing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+          >
+            {bulkFixing ? `Fixing ${bulkFixProgress.current}/${bulkFixProgress.total}...` : label}
+          </Button>
+        )}
         {bulkFixing && (
           <Button
             kind="danger"
