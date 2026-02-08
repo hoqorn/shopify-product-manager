@@ -420,7 +420,8 @@ export async function registerRoutes(
         return;
       }
 
-      const dryRun = req.body?.dryRun === true;
+      // Use a default object if req.body is null or undefined
+      const dryRun = (req.body && req.body.dryRun) === true;
 
       const scoreBefore = computeProductScore(product);
       res.write(`data: ${JSON.stringify({ type: "start", scoreBefore: scoreBefore.score, breakdown: scoreBefore.breakdown, maxAttempts: 4 })}\n\n`);

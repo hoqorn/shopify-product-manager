@@ -36,10 +36,11 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
     setReport(null);
     setAttemptInfo(null);
     try {
+      // Send fields to the backend to ensure it's not empty
       const res = await fetch(`/api/products/${productId}/ai-fix`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ dryRun }),
+        body: JSON.stringify({ dryRun, fields }),
       });
       const reader = res.body?.getReader();
       if (!reader) throw new Error("No response stream");
