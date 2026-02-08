@@ -1,0 +1,110 @@
+You are working inside my Shopify SEO app (Node.js + Remix). I have an “AI Fix” button in the Products SEO area.
+
+GOAL
+Make “AI Fix” achieve Score = 100 in ONE USER CLICK by doing multiple internal passes automatically (generate → validate → revise → validate) and ONLY saving to Shopify when the local validator confirms score >= 100.
+
+IMPORTANT
+- Do NOT rely on manual repeated clicks.
+- Implement an internal “Fix Job Pipeline” with up to MAX_ATTEMPTS=4 in the same request/job.
+- If score is already 100, do nothing and return “No changes needed”.
+
+STEP 1: IMPLEMENT A LOCAL SCORING VALIDATOR (single source of truth)
+Create /server/seo/scoring.ts with:
+- computeProductSeoScore(product, proposedSeoFields, rules): returns:
+  {
+    score: number,
+    breakdown: { title: number, meta: number, url: number, density: number, wordCount: number, headings: number, imagesAlt: number, schema?: number },
+    issues: Array<{code, message, severity, field, current, expected}>,
+    metrics: { titleLength, metaLength, wordCount, keywordDensityMap, missingTitleKeywords, stuffingKeywords, imagesMissingAltCount }
+  }
+- The validator MUST exactly match what the UI shows (Avg Keyword Score, Missing Title Keywords, Keyword Stuffing, Avg Word Count, etc.).
+- Add unit tests for at least 3 products (short title, stuffed keywords, low wordcount).
+
+STEP 2: BUILD A “ONE-GO FIXER” PIPELINE
+Create /server/seo/oneGoFixer.ts:
+- function oneGoFixProduct({product, rules, targetScore=100}):
+  - attempt=1..MAX_ATTEMPTS:
+    1) Run validator on current proposed fields
+    2) If score >= targetScore: return {finalFields, report, attemptsUsed}
+    3) Else: call the LLM with a STRICT JSON output schema to propose new fields based on validator issues only
+    4) Post-process fields:
+       - enforce title 50–60 chars
+       - meta 140–160 chars
+       - url handle max 60 chars, lowercase, hyphenated
+       - ensure primary keyword appears:
+         - title exactly once
+         - meta 1–2 times
+         - body 2–5 times depending on wordcount
+       - reduce keyword density if > threshold
+       - ensure word count is within [MIN_WORDS, MAX_WORDS] from rules
+       - ensure headings include required sections: “Key Benefits”, “Specifications”, “How to Use”, “What’s Included”, “FAQ”
+       - ensure every image has alt text; keyword included max once across all alts
+    5) Re-run validator on revised fields (same attempt loop continues)
+  - If still <100 after MAX_ATTEMPTS: return best attempt with issues and DO NOT save automatically (show “Needs review”).
+
+STEP 3: LLM PROMPTING (reliable, not creative)
+Add /server/ai/seoWriter.ts:
+- Use a system prompt that forces:
+  - Output JSON only
+  - No extra keys
+  - Use validator issues list as the ONLY to-do list
+  - Keep claims factual and generic (avoid medical/guarantees)
+  - Do not stuff keywords
+- Input:
+  - product title, product type, vendor, tags, current SEO fields, current description, key attributes/specs if available, image filenames, collections
+  - validator issues + metrics
+  - rules config
+- Output JSON schema:
+  {
+    primaryKeyword: string,
+    secondaryKeywords: string[],
+    title: string,
+    metaDescription: string,
+    urlHandle: string,
+    descriptionHtml: string,
+    headings: string[],
+    imageAltMap: { [imageIdOrUrl]: string },
+    faq: Array<{q:string,a:string}>,
+    schemaJsonLd?: object
+  }
+
+STEP 4: SHOPIFY SAVE (only after validator passes)
+In the route/action that handles “AI Fix”:
+- Fetch product from Shopify Admin API
+- Run oneGoFixProduct
+- If final score >= 100:
+  - Update product: title (if you allow), handle, SEO title/description, body_html, image alts (if supported), metafields for schema (or theme snippet)
+  - Return full report to UI
+- Else:
+  - Return best attempt + issues, do NOT apply changes
+
+STEP 5: UI
+- Show:
+  - Attempts used (1–4)
+  - Score before vs after
+  - Breakdown by category
+  - Exact issues fixed list
+- Add “Dry Run” toggle (default ON for safety):
+  - Dry Run runs the pipeline and shows final fields + predicted score, but doesn’t save.
+  - User can click “Apply” to save (still one click for Apply, but the “AI Fix” quality is proven).
+
+STEP 6: CONFIG
+Add /server/seo/rules.ts:
+- MIN_WORDS=220, MAX_WORDS=320 (or match my app)
+- TITLE_MIN=50, TITLE_MAX=60
+- META_MIN=140, META_MAX=160
+- KEYWORD_DENSITY_MAX_PRIMARY=2.2% and SECONDARY=1.6% (or match my app)
+- Missing title keywords must be 0
+- Stuffing must be 0
+
+DELIVERABLES
+- Code changes with clear file structure
+- Tests for validator + oneGoFixer
+- A sample debug endpoint that runs oneGoFixProduct for a productId and returns the report JSON
+- Make sure it works for at least 4 products.
+
+DO NOT
+- Do not require multiple user clicks to reach 100
+- Do not save if predicted score < 100
+- Do not add generic fluff text
+- Do not break existing tabs (Audit & Fix, SEO Scores, Keywords)
