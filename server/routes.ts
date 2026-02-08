@@ -39,6 +39,65 @@ async function autoCreateRedirect(
   const oldPath = `/products/${oldHandle}`;
   const newPath = `/products/${newHandle}`;
   try {
+    const existingRedirects = await storage.getRedirects(shopId);
+
+    // Chain collapse: update any existing redirect that points TO oldPath so it points to newPath instead
+    // This handles multi-hop chains by finding ALL redirects targeting oldPath
+    const chainsToUpdate = existingRedirects.filter(r => r.newPath === oldPath);
+    for (const chain of chainsToUpdate) {
+      try {
+        // Create new Shopify redirect FIRST (safe: don't delete old until new exists)
+        const newShopifyRedirect = await createShopifyRedirect(shopDomain, accessToken, chain.oldPath, newPath);
+
+        if (newShopifyRedirect) {
+          // Success: delete old Shopify redirect and update local record
+          if (chain.shopifyRedirectId) {
+            await deleteShopifyRedirect(shopDomain, accessToken, chain.shopifyRedirectId);
+          }
+          await storage.updateRedirect(chain.id, {
+            newPath,
+            shopifyRedirectId: newShopifyRedirect.id.toString(),
+            status: "active",
+          });
+          console.log(`Chain collapsed: ${chain.oldPath} -> ${oldPath} updated to -> ${newPath}`);
+        } else {
+          // Shopify creation failed - keep local record unchanged to stay consistent
+          console.warn(`Chain collapse failed for ${chain.oldPath}: could not create Shopify redirect`);
+        }
+      } catch (chainErr) {
+        console.error(`Failed to collapse chain ${chain.oldPath}:`, chainErr);
+      }
+    }
+
+    // Dedup: if a redirect already exists for oldPath, update it instead of creating a duplicate
+    const existingForOldPath = existingRedirects.find(r => r.oldPath === oldPath);
+    if (existingForOldPath) {
+      // Create new Shopify redirect FIRST before deleting old
+      const shopifyRedirect = await createShopifyRedirect(shopDomain, accessToken, oldPath, newPath);
+      
+      if (shopifyRedirect) {
+        // Success: delete old Shopify redirect and update local record
+        if (existingForOldPath.shopifyRedirectId) {
+          await deleteShopifyRedirect(shopDomain, accessToken, existingForOldPath.shopifyRedirectId);
+        }
+        await storage.updateRedirect(existingForOldPath.id, {
+          newPath,
+          shopifyRedirectId: shopifyRedirect.id.toString(),
+          status: "active",
+        });
+        console.log(`URL redirect updated (dedup): ${oldPath} -> ${newPath}`);
+      } else {
+        // Shopify creation failed - update local record only (mark as local_only)
+        await storage.updateRedirect(existingForOldPath.id, {
+          newPath,
+          status: "local_only",
+        });
+        console.warn(`URL redirect updated locally only (Shopify failed): ${oldPath} -> ${newPath}`);
+      }
+      return;
+    }
+
+    // Create new redirect
     const shopifyRedirect = await createShopifyRedirect(shopDomain, accessToken, oldPath, newPath);
     await storage.createRedirect({
       shopId,
@@ -393,7 +452,9 @@ export async function registerRoutes(
       setAiSettings(aiSettings);
 
       const provider = aiSettings.provider || "default";
-      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+      if (provider === "anthropic" && !process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
+        return res.status(400).json({ error: "Anthropic API is not configured. Please set up AI Integrations." });
+      } else if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
         return res.status(400).json({ error: "Gemini API is not configured." });
       } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
         return res.status(400).json({ error: "OpenRouter API is not configured for Grok." });
@@ -491,7 +552,9 @@ export async function registerRoutes(
 
       // Check for appropriate API key based on provider
       const provider = aiSettings.provider || "default";
-      if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+      if (provider === "anthropic" && !process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
+        return res.status(400).json({ error: "Anthropic API is not configured. Please set up AI Integrations." });
+      } else if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
         return res.status(400).json({ error: "Gemini API is not configured. Please set up AI Integrations." });
       } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
         return res.status(400).json({ error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." });
@@ -1234,7 +1297,11 @@ export async function registerRoutes(
         setAiSettings(aiSettings);
         
         const provider = aiSettings.provider || "default";
-        if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
+        if (provider === "anthropic" && !process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
+          await addJobLog(jobId, "Error: Anthropic API is not configured", "error");
+          await completeJob(jobId, undefined, "Anthropic API is not configured");
+          return;
+        } else if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
           await addJobLog(jobId, "Error: Gemini API is not configured", "error");
           await completeJob(jobId, undefined, "Gemini API is not configured");
           return;
@@ -1313,9 +1380,13 @@ export async function registerRoutes(
             }
 
             if (report.needsReview) {
-              needsReviewCount++;
-              await addJobLog(jobId, `  ⚠ Best score ${report.scoreAfter} (needs review, not saving)`, "info");
-              continue;
+              if (report.scoreAfter > report.scoreBefore && Object.keys(report.finalFields).length > 0) {
+                await addJobLog(jobId, `  ⚠ Score ${report.scoreBefore} → ${report.scoreAfter} (partial improvement, applying best result)`, "info");
+              } else {
+                needsReviewCount++;
+                await addJobLog(jobId, `  ⚠ No improvement (score ${report.scoreAfter}), skipping`, "info");
+                continue;
+              }
             }
 
             if (dryRun) {

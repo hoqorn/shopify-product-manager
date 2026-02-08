@@ -650,8 +650,18 @@ export async function createShopifyRedirect(
       target: redirect.target,
     };
   } catch (error: any) {
-    if (error?.response?.code === 422) {
-      console.warn(`Redirect already exists or invalid: ${oldPath} -> ${newPath}`);
+    if (error?.response?.code === 422 || error?.code === 422) {
+      console.warn(`Redirect may already exist: ${oldPath} -> ${newPath}. Checking Shopify...`);
+      try {
+        const existingRedirects = await fetchShopifyRedirects(shopDomain, accessToken);
+        const match = existingRedirects.find(r => r.path === oldPath);
+        if (match) {
+          console.log(`Found existing Shopify redirect #${match.id} for ${oldPath}`);
+          return { id: match.id, path: match.path, target: match.target };
+        }
+      } catch (fetchErr) {
+        console.warn("Could not fetch existing redirects:", fetchErr);
+      }
       return null;
     }
     console.error("Error creating Shopify redirect:", error);

@@ -78,6 +78,7 @@ export interface IStorage {
   // URL Redirect operations
   getRedirects(shopId: string): Promise<UrlRedirect[]>;
   createRedirect(redirect: InsertUrlRedirect): Promise<UrlRedirect>;
+  updateRedirect(id: string, updates: Partial<{ newPath: string; shopifyRedirectId: string | null; status: string }>): Promise<UrlRedirect>;
   deleteRedirect(id: string): Promise<void>;
 }
 
@@ -349,6 +350,15 @@ export class DatabaseStorage implements IStorage {
   async createRedirect(redirect: InsertUrlRedirect): Promise<UrlRedirect> {
     const [newRedirect] = await db.insert(urlRedirects).values(redirect).returning();
     return newRedirect;
+  }
+
+  async updateRedirect(id: string, updates: Partial<{ newPath: string; shopifyRedirectId: string | null; status: string }>): Promise<UrlRedirect> {
+    const updateData: Record<string, any> = {};
+    if (updates.newPath !== undefined) updateData.newPath = updates.newPath;
+    if (updates.shopifyRedirectId !== undefined) updateData.shopifyRedirectId = updates.shopifyRedirectId;
+    if (updates.status !== undefined) updateData.status = updates.status;
+    const [updated] = await db.update(urlRedirects).set(updateData).where(eq(urlRedirects.id, id)).returning();
+    return updated;
   }
 
   async deleteRedirect(id: string): Promise<void> {
