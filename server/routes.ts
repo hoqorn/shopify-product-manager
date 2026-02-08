@@ -1189,17 +1189,35 @@ export async function registerRoutes(
                 await addJobLog(jobId, `Generating AI fixes for "${product.title}"...`, "info");
               }
 
+              let titlePromise: Promise<string>;
+              if (missingKeywords.length > 0 && (product.title || "").length >= 30 && (product.title || "").length <= 60) {
+                let directTitle = product.title || "";
+                const directMissing = [...missingKeywords];
+                for (const kw of directMissing) {
+                  const cap = kw.charAt(0).toUpperCase() + kw.slice(1);
+                  if (directTitle.length + 1 + cap.length <= 60) {
+                    directTitle = `${directTitle} ${cap}`;
+                  }
+                }
+                const titleWords = directTitle.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length > 0);
+                const stillMissing = missingKeywords.filter(kw => !titleWords.includes(kw.toLowerCase()));
+                if (stillMissing.length === 0) {
+                  titlePromise = Promise.resolve(directTitle);
+                } else {
+                  titlePromise = generateFieldFix(product, "title", false, missingKeywords);
+                }
+              } else {
+                titlePromise = generateFieldFix(product, "title", false, missingKeywords);
+              }
+
               const [title, handle, imageAlt, imageFilename] = await Promise.all([
-                generateFieldFix(product, "title", false, missingKeywords),
+                titlePromise,
                 generateFieldFix(product, "handle"),
                 generateFieldFix(product, "imageAlt"),
                 generateFieldFix(product, "imageFilename"),
               ]);
               
-              const wasDestuffed = destuffedProductIds.has(productId);
-              const description = wasDestuffed 
-                ? product.description || ""
-                : await generateFieldFix(product, "description", true);
+              const description = product.description || "";
 
               let imageApplied = false;
               if (product.imageUrl) {

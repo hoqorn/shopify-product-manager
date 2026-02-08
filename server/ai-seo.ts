@@ -188,36 +188,67 @@ Generate an SEO-optimized title (MUST be 30-60 characters):`;
   }
   
   if (hasKeywords) {
-    const stillMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
-    
-    if (stillMissing.length > 0) {
-      for (const keyword of stillMissing) {
-        const kwLower = keyword.toLowerCase();
-        if (result.length + 1 + kwLower.length <= 60) {
-          result = `${result} ${keyword.charAt(0).toUpperCase() + keyword.slice(1)}`;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const stillMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
+      if (stillMissing.length === 0) break;
+
+      if (attempt === 0) {
+        for (const keyword of stillMissing) {
+          if (result.length + 1 + keyword.length <= 60) {
+            result = `${result} ${keyword.charAt(0).toUpperCase() + keyword.slice(1)}`;
+          }
         }
       }
-      
-      const finalMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
-      if (finalMissing.length > 0) {
-        const retryPrompt = `Rewrite this product title to include ALL of these missing words: ${finalMissing.join(", ")}
+
+      const remaining = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
+      if (remaining.length === 0) break;
+
+      const retryPrompt = `Rewrite this product title to include ALL of these missing words: ${remaining.join(", ")}
 
 Current title: "${result}"
 Product: ${product.title}
 
 Rules:
 - The result MUST be 30-60 characters
-- MUST include every one of these words: ${finalMissing.join(", ")}
+- MUST include every one of these words: ${remaining.join(", ")}
 - Remove or shorten less important words to make room
+- Each required word must appear as a standalone word
 - Only respond with the title, nothing else`;
 
-        let retry = await generateCompletion(client, "You rewrite product titles to include specific required keywords. Only output the title.", retryPrompt, 100);
-        retry = retry.replace(/^["']|["']$/g, '').trim();
-        
-        if (retry && retry.length >= 30 && retry.length <= 60) {
-          const retryMissing = finalMissing.filter(kw => !titleContainsKeyword(retry, kw));
-          if (retryMissing.length < finalMissing.length) {
-            result = retry;
+      let retry = await generateCompletion(client, "You rewrite product titles to include specific required keywords. Only output the title.", retryPrompt, 100);
+      retry = retry.replace(/^["']|["']$/g, '').trim();
+
+      if (retry) {
+        if (retry.length > 60) {
+          retry = retry.substring(0, 57).replace(/\s+\S*$/, '') || retry.substring(0, 60);
+        }
+        const retryMissing = remaining.filter(kw => !titleContainsKeyword(retry, kw));
+        if (retryMissing.length < remaining.length && retry.length >= 25) {
+          result = retry;
+        }
+      }
+    }
+
+    const finalMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
+    if (finalMissing.length > 0) {
+      for (const kw of finalMissing) {
+        const capitalized = kw.charAt(0).toUpperCase() + kw.slice(1);
+        if (result.length + 1 + capitalized.length <= 60) {
+          result = `${result} ${capitalized}`;
+        } else if (result.length > 30) {
+          const words = result.split(/\s+/);
+          const nonKeywordWords = words.filter((w, idx) => {
+            const wLower = w.toLowerCase().replace(/[^a-z0-9]/g, "");
+            return !requiredKeywords!.some(rk => wLower === rk.toLowerCase()) && idx > 0;
+          });
+          if (nonKeywordWords.length > 0) {
+            const removeWord = nonKeywordWords[nonKeywordWords.length - 1];
+            const removeIdx = words.lastIndexOf(removeWord);
+            words.splice(removeIdx, 1);
+            const shortened = words.join(" ");
+            if (shortened.length + 1 + capitalized.length <= 60 && shortened.length >= 25) {
+              result = `${shortened} ${capitalized}`;
+            }
           }
         }
       }
@@ -324,9 +355,32 @@ ${originalHtml.substring(0, 2000)}
 
 Rewrite this description to reduce keyword stuffing while keeping the same HTML structure and selling points:`;
 
-  let result = await generateCompletion(client, systemPrompt, userPrompt, 1000);
-  result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
-  return result || product.description || "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let result = await generateCompletion(client, systemPrompt, userPrompt, 1000);
+    result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
+    
+    if (!result || result.length < 50) continue;
+    
+    const plainText = result.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    const words = plainText.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+    const totalWords = words.length;
+    
+    if (totalWords < 30) continue;
+    
+    let stillStuffed = false;
+    for (const kw of stuffedKeywords) {
+      const count = words.filter(w => w === kw.toLowerCase() || w.includes(kw.toLowerCase())).length;
+      const density = (count / totalWords) * 100;
+      if (density > 3) {
+        stillStuffed = true;
+        break;
+      }
+    }
+    
+    if (!stillStuffed) return result;
+  }
+  
+  return product.description || "";
 }
 
 export async function generateFieldFix(
