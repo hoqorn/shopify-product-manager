@@ -155,11 +155,13 @@ export function computeKeywordScore(
 
   const score = Math.min(
     100,
-    breakdown.hasDescription +
-      breakdown.wordCount +
-      breakdown.noStuffing +
-      breakdown.titleKeywords +
-      breakdown.titleDescOverlap
+    Math.round(
+      breakdown.hasDescription +
+        breakdown.wordCount +
+        breakdown.noStuffing +
+        breakdown.titleKeywords +
+        breakdown.titleDescOverlap
+    )
   );
 
   return {
