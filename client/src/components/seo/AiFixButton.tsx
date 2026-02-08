@@ -36,17 +36,23 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
     setReport(null);
     setAttemptInfo(null);
     try {
-      // Send fields to the backend to ensure it's not empty
       const res = await fetch(`/api/products/${productId}/ai-fix`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
         body: JSON.stringify({ dryRun, fields }),
       });
+
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `Server error (${res.status})`);
+      }
+
       const reader = res.body?.getReader();
       if (!reader) throw new Error("No response stream");
 
       const decoder = new TextDecoder();
       let buffer = "";
+      let gotComplete = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -67,6 +73,7 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
               setAttemptInfo({ attempt: event.attempt, score: event.score });
             }
             if (event.type === "complete" && event.report) {
+              gotComplete = true;
               setReport(event.report);
               if (event.report.applied) {
                 triggerRefresh();
@@ -80,8 +87,12 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
           }
         }
       }
+
+      if (!gotComplete) {
+        toast({ title: "AI Fix", description: "Fix completed but no result received. Please try again.", variant: "destructive" });
+      }
     } catch (error: any) {
-      toast({ title: "AI Fix Error", description: error.message, variant: "destructive" });
+      toast({ title: "AI Fix Error", description: error.message || "Something went wrong", variant: "destructive" });
     } finally {
       setGenerating(false);
     }

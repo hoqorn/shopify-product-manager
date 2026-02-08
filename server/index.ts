@@ -13,11 +13,13 @@ declare module "http" {
   }
 }
 
-// Enable compression middleware (required for res.flush() to work with SSE)
 app.use(compression({
   filter: (req, res) => {
-    // Don't compress SSE responses - they need to stream without buffering
     if (req.headers.accept === 'text/event-stream') {
+      return false;
+    }
+    const contentType = res.getHeader('content-type');
+    if (typeof contentType === 'string' && contentType.includes('text/event-stream')) {
       return false;
     }
     return compression.filter(req, res);
