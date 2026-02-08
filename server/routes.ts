@@ -477,7 +477,15 @@ export async function registerRoutes(
         return res.status(400).json({ error: "Invalid field. Must be title, description, handle, imageAlt, or imageFilename" });
       }
 
-      const suggestion = await generateFieldFix(product, field, optimizeKeywords === true);
+      let titleKeywords: string[] | undefined;
+      if (field === "title") {
+        const kwAnalysis = analyzeKeywordDensity([product]);
+        if (kwAnalysis.length > 0 && kwAnalysis[0].missingFromTitle.length > 0) {
+          titleKeywords = kwAnalysis[0].missingFromTitle;
+        }
+      }
+
+      const suggestion = await generateFieldFix(product, field, optimizeKeywords === true, titleKeywords);
 
       let currentValue = "";
       if (field === "title") currentValue = product.title || "";
@@ -1099,6 +1107,9 @@ export async function registerRoutes(
         const products = await storage.getProducts(shop.id);
         const productMap = new Map(products.map((p) => [p.id, p]));
 
+        const keywordAnalysis = analyzeKeywordDensity(products);
+        const keywordMap = new Map(keywordAnalysis.map(k => [k.productId, k]));
+
         const BATCH_SIZE = 50;
         const totalProducts = productIdsWithIssues.length;
         const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
@@ -1128,10 +1139,16 @@ export async function registerRoutes(
             await updateJobProgress(jobId, { current: globalIndex + 1, total: totalProducts, batch: batchIndex + 1, totalBatches, aiProvider: aiProviderName, appliedFixes });
 
             try {
-              await addJobLog(jobId, `Generating AI fixes for "${product.title}"...`, "info");
+              const kwData = keywordMap.get(productId);
+              const missingKeywords = kwData?.missingFromTitle || [];
+              if (missingKeywords.length > 0) {
+                await addJobLog(jobId, `Generating AI fixes for "${product.title}" (adding keywords: ${missingKeywords.join(", ")})...`, "info");
+              } else {
+                await addJobLog(jobId, `Generating AI fixes for "${product.title}"...`, "info");
+              }
 
               const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
-                generateFieldFix(product, "title"),
+                generateFieldFix(product, "title", false, missingKeywords),
                 generateFieldFix(product, "description", true),
                 generateFieldFix(product, "handle"),
                 generateFieldFix(product, "imageAlt"),
@@ -1280,6 +1297,9 @@ export async function registerRoutes(
         setAiSettings(aiSettings);
 
         const products = await storage.getProducts(shop.id);
+        const cleanupKeywordAnalysis = analyzeKeywordDensity(products);
+        const cleanupKeywordMap = new Map(cleanupKeywordAnalysis.map(k => [k.productId, k]));
+        
         await updateJobProgress(jobId, { phase: "Analyzing products...", current: 0, total: products.length, batch: 0, totalBatches: 0, analyzed: 0, fixesGenerated: 0, fixesApplied: 0, errors: 0 });
         await addJobLog(jobId, `Found ${products.length} products to analyze`, "info");
 
@@ -1375,7 +1395,9 @@ export async function registerRoutes(
               const dbUpdates: Record<string, any> = {};
 
               if (issues.needsTitleShortening || issues.needsKeywordsInTitle || issues.hasKeywordStuffing) {
-                const newTitle = await generateFieldFix(product, "title");
+                const cleanupKwData = cleanupKeywordMap.get(product.id);
+                const cleanupMissingKw = cleanupKwData?.missingFromTitle || [];
+                const newTitle = await generateFieldFix(product, "title", false, cleanupMissingKw);
                 shopifyUpdates.title = newTitle;
                 dbUpdates.title = newTitle;
 

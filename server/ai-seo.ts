@@ -117,28 +117,47 @@ export interface SeoFix {
   field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
 }
 
-export async function generateTitleFix(product: Product): Promise<string> {
+function getWords(text: string): string[] {
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length > 0);
+}
+
+function titleContainsKeyword(title: string, keyword: string): boolean {
+  const titleWords = getWords(title);
+  return titleWords.includes(keyword.toLowerCase());
+}
+
+export async function generateTitleFix(product: Product, requiredKeywords?: string[]): Promise<string> {
   const client = getAiClient(currentAiSettings);
   
+  const hasKeywords = requiredKeywords && requiredKeywords.length > 0;
+  
+  const keywordInstruction = hasKeywords
+    ? `\n- CRITICAL: The title MUST contain ALL of these words: ${requiredKeywords!.join(", ")}\n- Rephrase or shorten other parts of the title to make room for these keywords\n- These keywords are the most important words from the product description and MUST appear in the title`
+    : "";
+  
   const systemPrompt = `You are an SEO expert. Generate an optimized product title that is:
-- STRICTLY between 30-60 characters (this is critical - count carefully)
-- Includes primary keywords
+- STRICTLY between 30-60 characters (this is critical - count carefully)${keywordInstruction}
 - Clear and descriptive
 - Compelling for customers
 - Do NOT exceed 60 characters under any circumstances
 Only respond with the new title, nothing else.`;
 
+  const keywordContext = hasKeywords
+    ? `\n\nCRITICAL REQUIREMENT: The title MUST contain ALL of these words: ${requiredKeywords!.join(", ")}
+You may shorten or rephrase other parts to fit them. Each word listed above must appear as a separate word in the title.`
+    : "";
+
   const userPrompt = `Current product title: "${product.title}"
 Product type: ${product.productType || "Unknown"}
 Vendor: ${product.vendor || "Unknown"}
-Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}
+Description snippet: ${(product.description || "").replace(/<[^>]*>/g, "").substring(0, 200)}${keywordContext}
 
 Generate an SEO-optimized title (MUST be 30-60 characters):`;
 
   let result = await generateCompletion(client, systemPrompt, userPrompt, 100);
   result = result.replace(/^["']|["']$/g, '').trim();
   
-  if (!result) return product.title;
+  if (!result) result = product.title || "";
   
   if (result.length > 60) {
     const truncated = result.substring(0, 57).replace(/\s+\S*$/, '');
@@ -148,25 +167,61 @@ Generate an SEO-optimized title (MUST be 30-60 characters):`;
   if (result.length < 30) {
     const original = product.title || "";
     if (original.length >= 30 && original.length <= 60) {
-      return original;
-    }
-    if (original.length > 60) {
+      result = original;
+    } else if (original.length > 60) {
       const trimmed = original.substring(0, 57).replace(/\s+\S*$/, '');
-      return trimmed.length >= 30 ? trimmed : original.substring(0, 60);
+      result = trimmed.length >= 30 ? trimmed : original.substring(0, 60);
+    } else {
+      const vendor = product.vendor || "";
+      const productType = product.productType || "";
+      let padded = result;
+      if (vendor && !padded.toLowerCase().includes(vendor.toLowerCase())) {
+        padded = `${padded} - ${vendor}`;
+      }
+      if (padded.length < 30 && productType && !padded.toLowerCase().includes(productType.toLowerCase())) {
+        padded = `${padded} | ${productType}`;
+      }
+      if (padded.length >= 30) {
+        result = padded.length > 60 ? padded.substring(0, 60) : padded;
+      }
     }
-    const vendor = product.vendor || "";
-    const productType = product.productType || "";
-    let padded = result;
-    if (vendor && !padded.toLowerCase().includes(vendor.toLowerCase())) {
-      padded = `${padded} - ${vendor}`;
+  }
+  
+  if (hasKeywords) {
+    const stillMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
+    
+    if (stillMissing.length > 0) {
+      for (const keyword of stillMissing) {
+        const kwLower = keyword.toLowerCase();
+        if (result.length + 1 + kwLower.length <= 60) {
+          result = `${result} ${keyword.charAt(0).toUpperCase() + keyword.slice(1)}`;
+        }
+      }
+      
+      const finalMissing = requiredKeywords!.filter(kw => !titleContainsKeyword(result, kw));
+      if (finalMissing.length > 0) {
+        const retryPrompt = `Rewrite this product title to include ALL of these missing words: ${finalMissing.join(", ")}
+
+Current title: "${result}"
+Product: ${product.title}
+
+Rules:
+- The result MUST be 30-60 characters
+- MUST include every one of these words: ${finalMissing.join(", ")}
+- Remove or shorten less important words to make room
+- Only respond with the title, nothing else`;
+
+        let retry = await generateCompletion(client, "You rewrite product titles to include specific required keywords. Only output the title.", retryPrompt, 100);
+        retry = retry.replace(/^["']|["']$/g, '').trim();
+        
+        if (retry && retry.length >= 30 && retry.length <= 60) {
+          const retryMissing = finalMissing.filter(kw => !titleContainsKeyword(retry, kw));
+          if (retryMissing.length < finalMissing.length) {
+            result = retry;
+          }
+        }
+      }
     }
-    if (padded.length < 30 && productType && !padded.toLowerCase().includes(productType.toLowerCase())) {
-      padded = `${padded} | ${productType}`;
-    }
-    if (padded.length >= 30) {
-      return padded.length > 60 ? padded.substring(0, 60) : padded;
-    }
-    return result;
   }
   
   return result;
@@ -237,11 +292,12 @@ Generate a professionally formatted, keyword-optimized product description:`;
 export async function generateFieldFix(
   product: Product,
   field: "title" | "description" | "handle" | "imageAlt" | "imageFilename",
-  optimizeKeywords: boolean = false
+  optimizeKeywords: boolean = false,
+  requiredTitleKeywords?: string[]
 ): Promise<string> {
   switch (field) {
     case "title":
-      return generateTitleFix(product);
+      return generateTitleFix(product, requiredTitleKeywords);
     case "description":
       return optimizeKeywords 
         ? generateKeywordOptimizedDescription(product)
