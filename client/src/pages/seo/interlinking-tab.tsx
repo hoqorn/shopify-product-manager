@@ -97,7 +97,7 @@ export default function InterlinkingTab() {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-        <BulkFixButton productIds={data?.suggestions?.filter(s => s.linkCount === 0).map(s => s.productId) || []} label="AI Bulk Fix" />
+        <BulkFixButton productIds={data?.suggestions?.map(s => s.productId) || []} label="AI Bulk Fix" />
       </div>
 
       {clusters.length > 0 && (
