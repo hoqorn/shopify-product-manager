@@ -24,6 +24,8 @@ import { type SettingsSection, defaultSettings } from "@shared/settings-defaults
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 import { analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
 import { createJob, updateJobProgress, addJobLog, completeJob, getActiveJob, getJob, getJobRaw, getJobStatus, stopJob, updateJobStatus, markStaleJobsAsError } from "./jobs";
+import { oneGoFixProduct, FixerReport } from "./seo/oneGoFixer";
+import { computeProductScore } from "./seo/scoring";
 
 async function autoCreateRedirect(
   shopDomain: string,
@@ -392,23 +394,21 @@ export async function registerRoutes(
         return;
       }
 
-      // Load and set AI provider settings
       const allSettings = await storage.getSettings(shop.id);
       const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
       setAiSettings(aiSettings);
 
-      // Check for appropriate API key based on provider
       const provider = aiSettings.provider || "default";
       if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "Gemini API is not configured. Please set up AI Integrations." })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "error", error: "Gemini API is not configured." })}\n\n`);
         res.end();
         return;
       } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenRouter API is not configured for Grok. Please set up AI Integrations." })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenRouter API is not configured for Grok." })}\n\n`);
         res.end();
         return;
       } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured. Please set up AI Integrations." })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: "error", error: "OpenAI API is not configured." })}\n\n`);
         res.end();
         return;
       }
@@ -420,56 +420,58 @@ export async function registerRoutes(
         return;
       }
 
-      // Auto-fix ALL fields (title, description, handle, imageAlt, imageFilename)
-      const allFields: Array<"title" | "description" | "handle" | "imageAlt" | "imageFilename"> = [
-        "title", "description", "handle", "imageAlt"
-      ];
-      // Only add imageFilename if product has an image
-      if (product.imageUrl) {
-        allFields.push("imageFilename");
+      const dryRun = req.body?.dryRun === true;
+
+      const scoreBefore = computeProductScore(product);
+      res.write(`data: ${JSON.stringify({ type: "start", scoreBefore: scoreBefore.score, breakdown: scoreBefore.breakdown, maxAttempts: 4 })}\n\n`);
+
+      const report = await oneGoFixProduct(product, {
+        aiSettings,
+        onAttempt: (attempt, score, issues) => {
+          res.write(`data: ${JSON.stringify({ type: "attempt", attempt, score, issueCount: issues.length })}\n\n`);
+        },
+      });
+
+      if (report.noChangesNeeded) {
+        res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, message: "Score already 100 - no changes needed" } })}\n\n`);
+        res.end();
+        return;
       }
 
-      res.write(`data: ${JSON.stringify({ type: "start", total: allFields.length })}\n\n`);
+      if (dryRun || report.needsReview) {
+        res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, dryRun: true, message: report.needsReview ? "Could not reach 100 - needs review" : "Dry run complete - preview results" } })}\n\n`);
+        res.end();
+        return;
+      }
 
-      const fixes: SeoFix[] = [];
+      const fields = report.finalFields;
+      const seoUpdates: Record<string, any> = {};
+      if (fields.title) seoUpdates.title = fields.title;
+      if (fields.description) seoUpdates.body_html = fields.description;
+      if (fields.handle) seoUpdates.handle = fields.handle;
 
-      for (let i = 0; i < allFields.length; i++) {
-        const field = allFields[i];
-        try {
-          const suggestion = await generateFieldFix(product, field, field === "description");
-          
-          let currentValue = "";
-          if (field === "title") currentValue = product.title || "";
-          else if (field === "description") currentValue = product.description || "";
-          else if (field === "handle") currentValue = product.handle || "";
-          else if (field === "imageAlt") currentValue = product.imageAlt || "";
-          else if (field === "imageFilename") {
-            const url = product.imageUrl || "";
-            const match = url.match(/\/([^\/\?]+)(\?|$)/);
-            currentValue = match ? match[1] : "unknown";
-          }
+      if (Object.keys(seoUpdates).length > 0 && shop.shopDomain && shop.accessToken) {
+        const shopifyResponse = await updateShopifyProduct(
+          shop.shopDomain, shop.accessToken, product.shopifyProductId, seoUpdates
+        );
 
-          const fix: SeoFix = {
-            issueId: `auto-${field}`,
-            issueType: `${field}_optimization`,
-            productId: product.id,
-            productTitle: product.title,
-            suggestion,
-            field,
-          };
-          fixes.push(fix);
-          res.write(`data: ${JSON.stringify({ type: "fix", fix, current: i + 1, total: allFields.length })}\n\n`);
-        } catch (error) {
-          console.error(`Error generating fix for ${field}:`, error);
+        const finalHandle = shopifyResponse?.handle || fields.handle;
+        if (finalHandle && finalHandle !== product.handle && product.handle) {
+          await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, product.id, product.handle, finalHandle);
         }
-        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        const localUpdate: Record<string, any> = {};
+        if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
+        if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
+        if (finalHandle) localUpdate.handle = finalHandle;
+        await storage.updateProduct(product.id, localUpdate);
       }
 
-      res.write(`data: ${JSON.stringify({ type: "complete", fixes, total: fixes.length })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: true, message: "Fixes applied to Shopify!" } })}\n\n`);
       res.end();
     } catch (error) {
-      console.error("Error generating product AI fix:", error);
-      res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to generate fixes" })}\n\n`);
+      console.error("Error in AI fix pipeline:", error);
+      res.write(`data: ${JSON.stringify({ type: "error", error: "Failed to run AI fix pipeline" })}\n\n`);
       res.end();
     }
   });
@@ -1080,7 +1082,6 @@ export async function registerRoutes(
     }
   });
 
-  // AI Bulk Fix - Generate AND APPLY SEO fixes for all products with issues
   app.post("/api/seo/bulk-fix", async (req, res) => {
     await markStaleJobsAsError("bulk_fix");
     const existing = await getActiveJob("bulk_fix");
@@ -1089,16 +1090,17 @@ export async function registerRoutes(
     }
 
     const selectedProductIds: string[] | undefined = req.body?.productIds;
+    const dryRun: boolean = req.body?.dryRun === true;
 
     const jobId = await createJob("bulk_fix");
-    await addJobLog(jobId, "Starting AI Bulk Fix...", "info");
+    await addJobLog(jobId, "Starting AI Bulk Fix (One-Go Pipeline)...", "info");
 
     res.json({ success: true, jobId });
 
     (async () => {
       try {
         const shop = await storage.getActiveShop();
-        if (!shop || !shop.accessToken) {
+        if (!shop || !shop.accessToken || !shop.shopDomain) {
           await addJobLog(jobId, "Error: No shop connected", "error");
           await completeJob(jobId, undefined, "No shop connected or access token missing");
           return;
@@ -1123,242 +1125,134 @@ export async function registerRoutes(
           return;
         }
 
-        const issues = await storage.getSeoIssues(shop.id);
-        const unresolvedIssues = issues.filter((i: any) => !i.isResolved);
-
-        let productIdsWithIssues: string[];
+        let productIdsToFix: string[];
         if (selectedProductIds && selectedProductIds.length > 0) {
-          productIdsWithIssues = selectedProductIds;
-          await addJobLog(jobId, `Using ${selectedProductIds.length} products selected from tab`, "info");
+          productIdsToFix = selectedProductIds;
+          await addJobLog(jobId, `Using ${selectedProductIds.length} selected products`, "info");
         } else {
+          const issues = await storage.getSeoIssues(shop.id);
+          const unresolvedIssues = issues.filter((i: any) => !i.isResolved);
           const fixableIssues = unresolvedIssues.filter((i: any) => i.issueType !== "description_very_long");
           const fixableProductIds = new Set(fixableIssues.filter((i: any) => i.productId).map((i: any) => i.productId!));
-          productIdsWithIssues = Array.from(fixableProductIds);
+          productIdsToFix = Array.from(fixableProductIds);
         }
         
-        if (productIdsWithIssues.length === 0) {
-          await addJobLog(jobId, "No products need fixing. Run an audit first.", "info");
+        if (productIdsToFix.length === 0) {
+          await addJobLog(jobId, "No products need fixing.", "info");
           await completeJob(jobId);
           return;
         }
 
         const products = await storage.getProducts(shop.id);
         const productMap = new Map(products.map((p) => [p.id, p]));
-
-        const BATCH_SIZE = 50;
-        const totalProducts = productIdsWithIssues.length;
-        const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
+        const totalProducts = productIdsToFix.length;
         const aiProviderName = getAiProviderName();
 
-        const appliedFixes: Array<{ product: string; fixes: any }> = [];
-        await updateJobProgress(jobId, { current: 0, total: totalProducts, batch: 0, totalBatches, aiProvider: aiProviderName });
-        await addJobLog(jobId, `Starting AI Bulk Fix using ${aiProviderName} for ${totalProducts} products (${totalBatches} batches)`, "info");
-
-        // Phase 1: Fix keyword stuffing in descriptions first
-        const initialKeywordAnalysis = analyzeKeywordDensity(products);
-        const stuffedProducts = initialKeywordAnalysis.filter(k => 
-          k.keywordStuffing.length > 0 && productIdsWithIssues.includes(k.productId)
-        );
-        
-        const destuffedProductIds = new Set<string>();
-        
-        if (stuffedProducts.length > 0) {
-          await addJobLog(jobId, `Phase 1: Fixing keyword stuffing in ${stuffedProducts.length} product descriptions...`, "info");
-          
-          for (const kwData of stuffedProducts) {
-            const product = productMap.get(kwData.productId);
-            if (!product) continue;
-            
-            await addJobLog(jobId, `Destuffing "${product.title}" (reducing: ${kwData.keywordStuffing.join(", ")})...`, "info");
-            
-            try {
-              const newDesc = await generateDestuffedDescription(product, kwData.keywordStuffing);
-              if (newDesc && newDesc.length > 50) {
-                await updateShopifyProduct(shop.shopDomain, shop.accessToken, product.shopifyProductId, {
-                  body_html: newDesc,
-                });
-                await storage.updateProduct(kwData.productId, { description: newDesc });
-                product.description = newDesc;
-                destuffedProductIds.add(kwData.productId);
-                await addJobLog(jobId, `✓ Fixed keyword stuffing for "${product.title}"`, "success");
-              }
-            } catch (err: any) {
-              await addJobLog(jobId, `✗ Failed to destuff "${product.title}": ${err.message}`, "error");
-            }
-          }
-          
-          await addJobLog(jobId, `Phase 1 complete. Re-analyzing keywords...`, "info");
-        }
-        
-        // Phase 2: Re-analyze keywords after destuffing and generate all fixes
-        const updatedProducts = productIdsWithIssues.map(id => productMap.get(id)).filter(Boolean) as typeof products;
-        const keywordAnalysis = analyzeKeywordDensity(updatedProducts);
-        const keywordMap = new Map(keywordAnalysis.map(k => [k.productId, k]));
-        
-        await addJobLog(jobId, `Phase 2: Generating AI fixes for ${totalProducts} products...`, "info");
-
+        const reports: FixerReport[] = [];
         let appliedCount = 0;
+        let skippedCount = 0;
+        let needsReviewCount = 0;
         let errorCount = 0;
 
-        for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
-          const batchStart = batchIndex * BATCH_SIZE;
-          const batchEnd = Math.min(batchStart + BATCH_SIZE, totalProducts);
-          const batchProducts = productIdsWithIssues.slice(batchStart, batchEnd);
+        await updateJobProgress(jobId, { current: 0, total: totalProducts, batch: 0, totalBatches: 1, aiProvider: aiProviderName });
+        await addJobLog(jobId, `One-Go Pipeline: ${totalProducts} products using ${aiProviderName} (max 4 attempts each)`, "info");
 
-          await updateJobProgress(jobId, { current: batchStart, total: totalProducts, batch: batchIndex + 1, totalBatches, aiProvider: aiProviderName, appliedFixes });
-          await addJobLog(jobId, `━━━ Batch ${batchIndex + 1}/${totalBatches} (products ${batchStart + 1}-${batchEnd}) ━━━`, "batch");
+        for (let i = 0; i < totalProducts; i++) {
+          const productId = productIdsToFix[i];
+          const product = productMap.get(productId);
+          if (!product) continue;
 
-          for (let i = 0; i < batchProducts.length; i++) {
-            const globalIndex = batchStart + i;
-            const productId = batchProducts[i];
-            const product = productMap.get(productId);
-            if (!product) continue;
+          await updateJobProgress(jobId, { current: i + 1, total: totalProducts, batch: 1, totalBatches: 1, aiProvider: aiProviderName });
 
-            await updateJobProgress(jobId, { current: globalIndex + 1, total: totalProducts, batch: batchIndex + 1, totalBatches, aiProvider: aiProviderName, appliedFixes });
+          try {
+            const initialScore = computeProductScore(product);
+            await addJobLog(jobId, `[${i + 1}/${totalProducts}] "${product.title}" (score: ${initialScore.score})...`, "info");
 
-            try {
-              const kwData = keywordMap.get(productId);
-              const missingKeywords = kwData?.missingFromTitle || [];
-              const stuffingFixed = kwData?.keywordStuffing.length === 0;
-              
-              if (missingKeywords.length > 0) {
-                await addJobLog(jobId, `Generating AI fixes for "${product.title}" (adding keywords: ${missingKeywords.join(", ")})...`, "info");
-              } else {
-                await addJobLog(jobId, `Generating AI fixes for "${product.title}"...`, "info");
-              }
+            if (initialScore.score >= 100) {
+              skippedCount++;
+              await addJobLog(jobId, `  ✓ Already 100 - skipped`, "success");
+              continue;
+            }
 
-              let titlePromise: Promise<string>;
-              if (missingKeywords.length > 0 && (product.title || "").length >= 30 && (product.title || "").length <= 60) {
-                let directTitle = product.title || "";
-                const directMissing = [...missingKeywords];
-                for (const kw of directMissing) {
-                  const cap = kw.charAt(0).toUpperCase() + kw.slice(1);
-                  if (directTitle.length + 1 + cap.length <= 60) {
-                    directTitle = `${directTitle} ${cap}`;
-                  }
-                }
-                const titleWords = directTitle.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length > 0);
-                const stillMissing = missingKeywords.filter(kw => !titleWords.includes(kw.toLowerCase()));
-                if (stillMissing.length === 0) {
-                  titlePromise = Promise.resolve(directTitle);
-                } else {
-                  titlePromise = generateFieldFix(product, "title", false, missingKeywords);
-                }
-              } else {
-                titlePromise = generateFieldFix(product, "title", false, missingKeywords);
-              }
+            const report = await oneGoFixProduct(product, {
+              aiSettings,
+              onAttempt: async (attempt, score, issues) => {
+                await addJobLog(jobId, `  Attempt ${attempt}: score=${score}, issues=${issues.length}`, "info");
+              },
+            });
 
-              const [title, handle, imageAlt, imageFilename] = await Promise.all([
-                titlePromise,
-                generateFieldFix(product, "handle"),
-                generateFieldFix(product, "imageAlt"),
-                generateFieldFix(product, "imageFilename"),
-              ]);
-              
-              const description = product.description || "";
+            reports.push(report);
 
-              let imageApplied = false;
-              if (product.imageUrl) {
-                await addJobLog(jobId, `Updating image for "${product.title}"...`, "info");
+            if (report.noChangesNeeded) {
+              skippedCount++;
+              await addJobLog(jobId, `  ✓ No changes needed`, "success");
+              continue;
+            }
 
-                let imageId = product.imageId;
-                if (!imageId) {
-                  const imageData = await fetchProductImageId(shop.shopDomain, shop.accessToken, product.shopifyProductId);
-                  if (imageData) {
-                    imageId = imageData.imageId;
-                    await storage.updateProduct(productId, { imageId: imageData.imageId });
-                  }
-                }
-                if (imageId) {
-                  const newImage = await replaceProductImage(
-                    shop.shopDomain,
-                    shop.accessToken,
-                    product.shopifyProductId,
-                    imageId,
-                    product.imageUrl,
-                    imageFilename,
-                    imageAlt
-                  );
-                  if (newImage) {
-                    await storage.updateProduct(productId, {
-                      imageUrl: newImage.src,
-                      imageAlt: newImage.alt || imageAlt,
-                      imageId: newImage.id.toString(),
-                    });
-                    imageApplied = true;
-                  }
-                }
-              }
+            if (report.needsReview) {
+              needsReviewCount++;
+              await addJobLog(jobId, `  ⚠ Best score ${report.scoreAfter} (needs review, not saving)`, "info");
+              continue;
+            }
 
-              await addJobLog(jobId, `Saving SEO changes to Shopify for "${product.title}"...`, "info");
+            if (dryRun) {
+              await addJobLog(jobId, `  [DRY RUN] Score: ${report.scoreBefore} → ${report.scoreAfter} (${report.attemptsUsed} attempts)`, "info");
+              appliedCount++;
+              continue;
+            }
 
-              const seoUpdates: Record<string, any> = { 
-                title, 
-                body_html: description, 
-                handle 
-              };
+            const fields = report.finalFields;
+            const seoUpdates: Record<string, any> = {};
+            if (fields.title) seoUpdates.title = fields.title;
+            if (fields.description) seoUpdates.body_html = fields.description;
+            if (fields.handle) seoUpdates.handle = fields.handle;
 
+            if (Object.keys(seoUpdates).length > 0) {
               const shopifyResponse = await updateShopifyProduct(
-                shop.shopDomain,
-                shop.accessToken,
-                product.shopifyProductId,
-                seoUpdates
+                shop.shopDomain, shop.accessToken, product.shopifyProductId, seoUpdates
               );
 
-              const finalHandle = shopifyResponse?.handle || handle;
-              if (finalHandle !== product.handle && product.handle) {
+              const finalHandle = shopifyResponse?.handle || fields.handle;
+              if (finalHandle && finalHandle !== product.handle && product.handle) {
                 await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, productId, product.handle, finalHandle);
               }
 
-              const localUpdate: Record<string, any> = {
-                title: shopifyResponse?.title || title,
-                description: shopifyResponse?.body_html || description,
-                handle: finalHandle,
-              };
-              if (!imageApplied && imageAlt) {
-                localUpdate.imageAlt = imageAlt;
-              }
-
+              const localUpdate: Record<string, any> = {};
+              if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
+              if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
+              if (finalHandle) localUpdate.handle = finalHandle;
               await storage.updateProduct(productId, localUpdate);
 
-              const productIssues = unresolvedIssues.filter(i => i.productId === productId);
-              for (const issue of productIssues) {
-                await storage.resolveSeoIssue(issue.id);
-              }
-
-              appliedCount++;
-              appliedFixes.push({
-                product: product.title,
-                fixes: { title, handle, imageAlt, imageFilename: imageApplied ? imageFilename : null },
-              });
-              await addJobLog(jobId, `✓ Fixed "${product.title}"`, "success");
-
-            } catch (err) {
-              console.error(`Error fixing product ${productId}:`, err);
-              errorCount++;
-              await addJobLog(jobId, `✗ Error fixing "${product.title}"`, "error");
+              product.title = localUpdate.title || product.title;
+              product.description = localUpdate.description || product.description;
+              product.handle = localUpdate.handle || product.handle;
             }
 
-            const currentStatus = await getJobStatus(jobId);
-            if (currentStatus === "stopped") {
-              await addJobLog(jobId, "Bulk fix stopped by user.", "info");
-              break;
-            }
+            appliedCount++;
+            await addJobLog(jobId, `  ✓ Score: ${report.scoreBefore} → ${report.scoreAfter} (${report.attemptsUsed} attempts)`, "success");
+
+          } catch (err: any) {
+            console.error(`Error fixing product ${productId}:`, err);
+            errorCount++;
+            await addJobLog(jobId, `  ✗ Error: ${err.message || "Unknown error"}`, "error");
           }
 
-          const batchStatus = await getJobStatus(jobId);
-          if (batchStatus === "stopped") break;
-
-          await addJobLog(jobId, `Batch ${batchIndex + 1}/${totalBatches} complete (${appliedCount}/${totalProducts} products fixed)`, "batch");
+          const currentStatus = await getJobStatus(jobId);
+          if (currentStatus === "stopped") {
+            await addJobLog(jobId, "Bulk fix stopped by user.", "info");
+            break;
+          }
         }
 
         const finalStatus = await getJobStatus(jobId);
+        const summary = `${dryRun ? "[DRY RUN] " : ""}Done: ${appliedCount} fixed, ${skippedCount} skipped, ${needsReviewCount} need review${errorCount > 0 ? `, ${errorCount} errors` : ""}`;
+        
         if (finalStatus === "stopped") {
-          await addJobLog(jobId, `Stopped. Fixed ${appliedCount} of ${totalProducts} products before stopping${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "info");
-          await updateJobProgress(jobId, { current: appliedCount, total: totalProducts, batch: 0, totalBatches, aiProvider: aiProviderName, appliedFixes });
+          await addJobLog(jobId, summary, "info");
+          await updateJobProgress(jobId, { current: appliedCount, total: totalProducts, batch: 0, totalBatches: 1, aiProvider: aiProviderName });
         } else {
-          await addJobLog(jobId, `Completed! Fixed ${appliedCount} of ${totalProducts} products${errorCount > 0 ? ` (${errorCount} errors)` : ''}`, "success");
-          await completeJob(jobId, { appliedFixes });
+          await addJobLog(jobId, summary, "success");
+          await completeJob(jobId, { reports, appliedCount, skippedCount, needsReviewCount, errorCount, dryRun });
         }
 
       } catch (error) {
@@ -1367,6 +1261,41 @@ export async function registerRoutes(
         await completeJob(jobId, undefined, "Failed to complete bulk fix");
       }
     })();
+  });
+
+  app.get("/api/seo/debug-score/:id", async (req, res) => {
+    try {
+      const product = await storage.getProduct(req.params.id);
+      if (!product) return res.status(404).json({ error: "Product not found" });
+      
+      const result = computeProductScore(product);
+      res.json({
+        productId: product.id,
+        title: product.title,
+        ...result,
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/seo/debug-fix/:id", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) return res.status(400).json({ error: "No shop connected" });
+
+      const allSettings = await storage.getSettings(shop.id);
+      const aiSettings = allSettings?.aiProvider || defaultSettings.aiProvider;
+      setAiSettings(aiSettings);
+
+      const product = await storage.getProduct(req.params.id);
+      if (!product) return res.status(404).json({ error: "Product not found" });
+
+      const report = await oneGoFixProduct(product, { aiSettings });
+      res.json(report);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
   });
 
   // ========== Full SEO Cleanup Endpoints ==========

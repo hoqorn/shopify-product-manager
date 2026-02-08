@@ -1,8 +1,22 @@
 import { useState, useContext } from "react";
-import { Button } from "@carbon/react";
+import { Button, Tag, ProgressBar } from "@carbon/react";
 import { Wand2, Loader2, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
+
+interface FixerReport {
+  scoreBefore: number;
+  scoreAfter: number;
+  attemptsUsed: number;
+  needsReview: boolean;
+  noChangesNeeded: boolean;
+  applied: boolean;
+  dryRun?: boolean;
+  message?: string;
+  breakdownBefore: Record<string, number>;
+  breakdownAfter: Record<string, number>;
+  finalFields: Record<string, string>;
+}
 
 export default function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onApplied }: {
   productId: string;
@@ -14,22 +28,24 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
   const { toast } = useToast();
   const { triggerRefresh } = useContext(RefreshContext);
   const [generating, setGenerating] = useState(false);
-  const [fixes, setFixes] = useState<Record<string, { before: string; after: string }> | null>(null);
-  const [applying, setApplying] = useState(false);
-  const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const [report, setReport] = useState<FixerReport | null>(null);
+  const [attemptInfo, setAttemptInfo] = useState<{ attempt: number; score: number } | null>(null);
 
-  const generate = async () => {
+  const runFix = async (dryRun: boolean) => {
     setGenerating(true);
-    setFixes(null);
-    setProgress({ current: 0, total: 0 });
+    setReport(null);
+    setAttemptInfo(null);
     try {
-      const res = await fetch(`/api/products/${productId}/ai-fix`, { method: "POST" });
+      const res = await fetch(`/api/products/${productId}/ai-fix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun }),
+      });
       const reader = res.body?.getReader();
       if (!reader) throw new Error("No response stream");
 
       const decoder = new TextDecoder();
       let buffer = "";
-      const collectedFixes: Record<string, { before: string; after: string }> = {};
 
       while (true) {
         const { done, value } = await reader.read();
@@ -46,24 +62,15 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
             if (event.type === "error") {
               throw new Error(event.error);
             }
-            if (event.type === "start") {
-              setProgress({ current: 0, total: event.total });
+            if (event.type === "attempt") {
+              setAttemptInfo({ attempt: event.attempt, score: event.score });
             }
-            if (event.type === "fix" && event.fix) {
-              if (fields.includes(event.fix.field)) {
-                collectedFixes[event.fix.field] = {
-                  before: event.fix.field === "title" ? (event.fix.productTitle || "")
-                    : event.fix.field === "description" ? "(current description)"
-                    : event.fix.field === "imageAlt" ? "(current alt text)"
-                    : event.fix.field === "handle" ? "(current handle)"
-                    : "",
-                  after: event.fix.suggestion,
-                };
+            if (event.type === "complete" && event.report) {
+              setReport(event.report);
+              if (event.report.applied) {
+                triggerRefresh();
+                onApplied?.();
               }
-              setProgress({ current: event.current, total: event.total });
-            }
-            if (event.type === "complete") {
-              setProgress({ current: event.total, total: event.total });
             }
           } catch (parseError: any) {
             if (parseError.message && !parseError.message.includes("JSON")) {
@@ -72,12 +79,6 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
           }
         }
       }
-
-      if (Object.keys(collectedFixes).length > 0) {
-        setFixes(collectedFixes);
-      } else {
-        toast({ title: "No Fixes", description: "AI did not generate fixes for the requested fields." });
-      }
     } catch (error: any) {
       toast({ title: "AI Fix Error", description: error.message, variant: "destructive" });
     } finally {
@@ -85,52 +86,51 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
     }
   };
 
-  const apply = async () => {
-    if (!fixes) return;
-    setApplying(true);
-    try {
-      const fixValues: Record<string, string> = {};
-      for (const [field, fix] of Object.entries(fixes)) {
-        fixValues[field] = fix.after;
-      }
-      const res = await fetch(`/api/products/${productId}/ai-fix/apply`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fixes: fixValues }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to apply fix");
-      toast({ title: "Fix Applied", description: "Changes saved to Shopify successfully." });
-      setFixes(null);
-      triggerRefresh();
-      onApplied?.();
-    } catch (error: any) {
-      toast({ title: "Apply Error", description: error.message, variant: "destructive" });
-    } finally {
-      setApplying(false);
-    }
-  };
-
-  if (fixes) {
+  if (report) {
     return (
       <div style={{ marginTop: '0.5rem', border: '1px solid var(--cds-border-subtle)', borderRadius: '4px', padding: '0.75rem', background: 'var(--cds-layer-02)' }}>
-        <div className="text-secondary text-xs flex-gap mb-2">
-          <Wand2 className="w-3 h-3" /> AI Suggestions
-        </div>
-        {Object.entries(fixes).map(([field, fix]) => (
-          <div key={field} style={{ marginBottom: '0.5rem' }}>
-            <div className="text-xs font-medium" style={{ textTransform: 'capitalize' }}>{field === "imageAlt" ? "Image Alt Text" : field === "imageFilename" ? "Image Filename" : field}</div>
-            <div className="text-xs text-secondary" style={{ textDecoration: 'line-through' }}>{fix.before || "(empty)"}</div>
-            <div className="text-xs">{fix.after}</div>
+        <div className="flex-between mb-2">
+          <div className="text-secondary text-xs flex-gap">
+            <Wand2 className="w-3 h-3" />
+            AI Fix Result ({report.attemptsUsed} attempt{report.attemptsUsed !== 1 ? 's' : ''})
           </div>
-        ))}
+          {report.applied && <Tag type="green" size="sm">Applied</Tag>}
+          {report.noChangesNeeded && <Tag type="green" size="sm">Already 100</Tag>}
+          {report.needsReview && <Tag type="red" size="sm">Needs Review</Tag>}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.5rem' }}>
+          <div style={{ background: 'var(--cds-layer-01)', borderRadius: '4px', padding: '0.5rem' }}>
+            <div className="text-xs text-secondary">Before</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{report.scoreBefore}</div>
+          </div>
+          <div style={{ background: 'var(--cds-layer-01)', borderRadius: '4px', padding: '0.5rem' }}>
+            <div className="text-xs text-secondary">After</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: 700, color: report.scoreAfter >= 100 ? '#0e6027' : '#8e6a00' }}>{report.scoreAfter}</div>
+          </div>
+        </div>
+
+        {report.breakdownAfter && (
+          <div style={{ marginBottom: '0.5rem' }}>
+            <div className="text-xs font-medium mb-1">Score Breakdown</div>
+            {Object.entries(report.breakdownAfter).map(([key, val]) => (
+              <div key={key} className="flex-between text-xs" style={{ padding: '1px 0' }}>
+                <span className="text-secondary">{formatBreakdownKey(key)}</span>
+                <span style={{ color: val > 0 ? '#0e6027' : '#da1e28' }}>{val > 0 ? `+${val}` : val}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {report.message && (
+          <div className="text-xs" style={{ color: report.needsReview ? '#da1e28' : '#0e6027', marginBottom: '0.5rem' }}>
+            {report.message}
+          </div>
+        )}
+
         <div className="flex-gap mt-2">
-          <Button kind="primary" size="sm" onClick={apply} disabled={applying} data-testid={`button-apply-fix-${productId}`}>
-            {applying ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <CheckCircle className="w-3 h-3 mr-2" />}
-            {applying ? "Applying..." : "Apply to Shopify"}
-          </Button>
-          <Button kind="secondary" size="sm" onClick={() => setFixes(null)} data-testid={`button-cancel-fix-${productId}`}>
-            Cancel
+          <Button kind="secondary" size="sm" onClick={() => setReport(null)}>
+            Dismiss
           </Button>
         </div>
       </div>
@@ -138,15 +138,31 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
   }
 
   return (
-    <Button
-      kind="tertiary"
-      size="sm"
-      onClick={generate}
-      disabled={generating}
-      data-testid={`button-ai-fix-${productId}`}
-    >
-      {generating ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Wand2 className="w-3 h-3 mr-2" />}
-      {generating ? (progress.total > 0 ? `${progress.current}/${progress.total}` : "Starting...") : label}
-    </Button>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+      <Button
+        kind="tertiary"
+        size="sm"
+        onClick={() => runFix(false)}
+        disabled={generating}
+      >
+        {generating ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Wand2 className="w-3 h-3 mr-2" />}
+        {generating
+          ? attemptInfo
+            ? `Attempt ${attemptInfo.attempt} (${attemptInfo.score})`
+            : "Starting..."
+          : label}
+      </Button>
+    </div>
   );
+}
+
+function formatBreakdownKey(key: string): string {
+  const map: Record<string, string> = {
+    hasDescription: "Has Description",
+    wordCount: "Word Count (50+)",
+    noStuffing: "No Stuffing",
+    titleKeywords: "Title Keywords",
+    titleDescOverlap: "Title/Desc Overlap",
+  };
+  return map[key] || key;
 }

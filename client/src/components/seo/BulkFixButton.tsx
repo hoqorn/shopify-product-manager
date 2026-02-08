@@ -1,9 +1,9 @@
 import { useState, useCallback, useRef, useEffect, useContext } from "react";
-import { Button, ProgressBar, InlineNotification } from "@carbon/react";
+import { Button, ProgressBar, Toggle } from "@carbon/react";
 import { Wand2, Loader2, Square, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
-import type { AppliedFix, LogEntry } from "./shared";
+import type { LogEntry } from "./shared";
 
 export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
   productIds: string[];
@@ -15,6 +15,7 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
   const [progress, setProgress] = useState({ current: 0, total: 0, batch: 0, totalBatches: 0 });
   const [progressLog, setProgressLog] = useState<LogEntry[]>([]);
   const [showPanel, setShowPanel] = useState(false);
+  const [dryRun, setDryRun] = useState(true);
   const logContainerRef = useRef<HTMLDivElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const jobIdRef = useRef<string | null>(null);
@@ -112,8 +113,6 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
   }, []);
 
   const handleClick = async () => {
-    console.log("[BulkFix] Button clicked, productIds:", productIds.length);
-
     if (productIds.length === 0) {
       toast({ title: "No products to fix", description: "All products look good!", variant: "destructive" });
       return;
@@ -121,19 +120,17 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
 
     setPhase("running");
     setProgress({ current: 0, total: 0, batch: 0, totalBatches: 0 });
-    setProgressLog([{ message: "Starting AI Bulk Fix...", type: "info", timestamp: new Date() }]);
+    setProgressLog([{ message: `Starting AI Bulk Fix${dryRun ? " (Dry Run)" : ""}...`, type: "info", timestamp: new Date() }]);
     setShowPanel(true);
     lastLogCountRef.current = 0;
 
     try {
-      console.log("[BulkFix] Sending POST request...");
       const response = await fetch("/api/seo/bulk-fix", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productIds }),
+        body: JSON.stringify({ productIds, dryRun }),
       });
 
-      console.log("[BulkFix] Response status:", response.status);
       const data = await response.json();
 
       if (!response.ok) {
@@ -146,12 +143,10 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
         throw new Error(data.error || "Failed to start bulk fix");
       }
 
-      console.log("[BulkFix] Job started:", data.jobId);
-      setProgressLog(prev => [...prev, { message: `Processing ${productIds.length} product(s)...`, type: "info" as const, timestamp: new Date() }]);
+      setProgressLog(prev => [...prev, { message: `Processing ${productIds.length} product(s) with One-Go Pipeline (max 4 attempts each)...`, type: "info" as const, timestamp: new Date() }]);
       jobIdRef.current = data.jobId;
       pollJob(data.jobId);
     } catch (error: any) {
-      console.error("[BulkFix] Error:", error);
       setProgressLog(prev => [...prev, { message: `Error: ${error.message}`, type: "error" as const, timestamp: new Date() }]);
       toast({ title: "Bulk Fix Failed", description: error.message || "Failed to start.", variant: "destructive" });
       setPhase("error");
@@ -181,7 +176,18 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
 
   return (
     <div style={{ width: '100%' }}>
-      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+      <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+        {!isRunning && !isDone && (
+          <Toggle
+            id="bulk-dry-run-toggle"
+            labelText=""
+            labelA="Live"
+            labelB="Dry Run"
+            toggled={dryRun}
+            onToggle={(checked: boolean) => setDryRun(checked)}
+            size="sm"
+          />
+        )}
         {isDone ? (
           <Button
             kind="primary"
@@ -190,7 +196,7 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
             renderIcon={() => <CheckCircle className="w-4 h-4" />}
             style={{ background: '#0e6027' }}
           >
-            Done! Fixes pushed to Shopify
+            Done! Fixes processed
           </Button>
         ) : (
           <>
@@ -223,16 +229,15 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
               {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" style={{ color: '#0e6027' }} />}
               {isRunning
                 ? progress.total > 0
-                  ? `Processing ${progress.current} of ${progress.total} products...`
+                  ? `Processing ${progress.current} of ${progress.total} products (One-Go Pipeline)...`
                   : "Connecting to AI..."
-                : "All fixes applied and pushed to Shopify!"}
+                : "Pipeline complete!"}
             </div>
           </div>
           {progress.total > 0 && (
             <ProgressBar
               value={progress.total > 0 ? (progress.current / progress.total) * 100 : 0}
               label={`${progress.current} / ${progress.total} products`}
-              helperText={progress.totalBatches > 0 ? `Batch ${progress.batch} of ${progress.totalBatches}` : undefined}
             />
           )}
           <div

@@ -44,6 +44,7 @@ export default function KeywordsTab() {
   if (isError) return <Tile><div className="empty-state"><AlertTriangle style={{ color: '#da1e28' }} /><p className="text-sm text-secondary">Failed to load keyword data.</p></div></Tile>;
 
   const summary = data?.summary;
+  const productsNeedingFix = data?.products?.filter(p => p.keywordScore < 100) || [];
 
   const sortItems = [
     { id: "worst", text: "Worst Score First" },
@@ -55,22 +56,22 @@ export default function KeywordsTab() {
       <div className="stats-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
         <Tile>
           <div className="text-sm text-secondary">Avg Keyword Score</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-avg-kw-score">{summary?.avgKeywordScore || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: (summary?.avgKeywordScore || 0) >= 90 ? '#0e6027' : (summary?.avgKeywordScore || 0) >= 70 ? '#8e6a00' : '#da1e28' }}>{summary?.avgKeywordScore || 0}</div>
           <div className="mt-2">
             <ProgressBar value={summary?.avgKeywordScore || 0} label="Keyword Score" hideLabel size="small" />
           </div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Products Analyzed</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }} data-testid="text-keyword-count">{summary?.totalProducts || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem' }}>{summary?.totalProducts || 0}</div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Keyword Stuffing</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#da1e28' }}>{summary?.withStuffing || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: (summary?.withStuffing || 0) > 0 ? '#da1e28' : '#0e6027' }}>{summary?.withStuffing || 0}</div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Missing Title Keywords</div>
-          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: '#8e6a00' }}>{summary?.missingTitleKeywords || 0}</div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: '0.25rem', color: (summary?.missingTitleKeywords || 0) > 0 ? '#8e6a00' : '#0e6027' }}>{summary?.missingTitleKeywords || 0}</div>
         </Tile>
         <Tile>
           <div className="text-sm text-secondary">Avg Word Count</div>
@@ -78,8 +79,22 @@ export default function KeywordsTab() {
         </Tile>
       </div>
 
+      <Tile style={{ background: 'var(--cds-layer-02)', padding: '0.75rem' }}>
+        <div className="text-xs text-secondary mb-1" style={{ fontWeight: 600 }}>Score Breakdown (per product)</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem', fontSize: '0.7rem' }}>
+          <div><Tag type="cool-gray" size="sm">+20</Tag> Has Description</div>
+          <div><Tag type="cool-gray" size="sm">+15</Tag> 50+ Words</div>
+          <div><Tag type="cool-gray" size="sm">+20</Tag> No Stuffing</div>
+          <div><Tag type="cool-gray" size="sm">+25</Tag> Top 5 KW in Title</div>
+          <div><Tag type="cool-gray" size="sm">+20</Tag> Title/Desc Overlap</div>
+        </div>
+      </Tile>
+
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-        <BulkFixButton productIds={data?.products?.filter(p => p.keywordScore < 70 || p.keywordStuffing.length > 0 || p.missingFromTitle.length > 0).map(p => p.productId) || []} label="AI Bulk Fix" />
+        <BulkFixButton
+          productIds={productsNeedingFix.map(p => p.productId)}
+          label="AI Bulk Fix"
+        />
       </div>
 
       <div className="flex-gap" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -89,7 +104,6 @@ export default function KeywordsTab() {
             placeholder="Search products..."
             value={search}
             onChange={(e: any) => setSearch(e.target.value)}
-            data-testid="input-search-keywords"
             size="md"
           />
         </div>
@@ -102,7 +116,6 @@ export default function KeywordsTab() {
             itemToString={(item: any) => item?.text || ''}
             selectedItem={sortItems.find(i => i.id === sortOrder) || sortItems[0]}
             onChange={({ selectedItem }: any) => setSortOrder(selectedItem?.id || "worst")}
-            data-testid="select-keyword-sort"
             size="md"
           />
         </div>
@@ -114,11 +127,15 @@ export default function KeywordsTab() {
             <div className="flex-between" style={{ flexWrap: 'wrap' }}>
               <h4 className="font-medium text-sm truncate" style={{ flex: 1 }}>{item.title}</h4>
               <div className="flex-gap">
-                <span className="text-sm font-semibold">{item.keywordScore}</span>
+                <span className="text-sm font-semibold" style={{ color: item.keywordScore >= 100 ? '#0e6027' : item.keywordScore >= 70 ? '#8e6a00' : '#da1e28' }}>{item.keywordScore}</span>
                 <span className="text-xs text-secondary">{item.wordCount} words</span>
                 {item.keywordStuffing.length > 0 && <Tag type="red" size="sm">Stuffing</Tag>}
-                <AiFixButton productId={item.productId} fields={["title", "description"]} label="AI Fix" />
-                <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} iconDescription="Toggle details" onClick={() => toggleExpand(item.productId)} data-testid={`button-expand-kw-${item.productId}`} />
+                {item.missingFromTitle.length > 0 && <Tag type="cyan" size="sm">{item.missingFromTitle.length} missing</Tag>}
+                {item.keywordScore >= 100 && <Tag type="green" size="sm">100</Tag>}
+                {item.keywordScore < 100 && (
+                  <AiFixButton productId={item.productId} fields={["title", "description"]} label="AI Fix" />
+                )}
+                <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => expanded.has(item.productId) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />} iconDescription="Toggle details" onClick={() => toggleExpand(item.productId)} />
               </div>
             </div>
             <div className="mt-2">
@@ -133,7 +150,7 @@ export default function KeywordsTab() {
                       <div className="text-xs font-medium text-secondary mb-1">Suggested Title</div>
                       <div className="text-sm">{item.suggestedTitle}</div>
                     </div>
-                    <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy title" onClick={() => copyTitle(item.suggestedTitle!, item.productId)} data-testid={`button-copy-title-${item.productId}`} />
+                    <Button kind="ghost" size="sm" hasIconOnly renderIcon={() => <Copy className="w-3 h-3" />} iconDescription="Copy title" onClick={() => copyTitle(item.suggestedTitle!, item.productId)} />
                   </div>
                 )}
                 <div className="two-column-grid">

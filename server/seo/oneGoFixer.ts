@@ -57,9 +57,10 @@ export async function oneGoFixProduct(
   }
 
   let bestScore = initialResult.score;
-  let bestFields: ProposedFields = {};
   let bestResult = initialResult;
   let currentProduct = { ...product };
+  let cumulativeFields: ProposedFields = {};
+  let bestFields: ProposedFields = {};
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const currentResult = computeKeywordScore(
@@ -81,9 +82,9 @@ export async function oneGoFixProduct(
         issuesBefore: initialResult.issues,
         issuesAfter: currentResult.issues,
         attemptsUsed: attempt - 1,
-        finalFields: bestFields,
+        finalFields: { ...cumulativeFields },
         needsReview: false,
-        noChangesNeeded: false,
+        noChangesNeeded: Object.keys(cumulativeFields).length === 0,
       };
     }
 
@@ -104,17 +105,25 @@ export async function oneGoFixProduct(
       handle: seoOutput.handle,
     };
 
+    const mergedFields: ProposedFields = {
+      title: proposed.title || cumulativeFields.title,
+      description: proposed.description || cumulativeFields.description,
+      handle: proposed.handle || cumulativeFields.handle,
+    };
+
     const proposedResult = computeKeywordScore(
-      proposed.title || currentProduct.title || "",
-      proposed.description || currentProduct.description || "",
-      proposed.handle || currentProduct.handle || undefined
+      mergedFields.title || currentProduct.title || "",
+      mergedFields.description || currentProduct.description || "",
+      mergedFields.handle || currentProduct.handle || undefined
     );
 
     if (proposedResult.score > bestScore) {
       bestScore = proposedResult.score;
-      bestFields = { ...proposed };
+      bestFields = { ...mergedFields };
       bestResult = proposedResult;
     }
+
+    cumulativeFields = { ...mergedFields };
 
     if (proposedResult.score >= targetScore) {
       return {
@@ -127,7 +136,7 @@ export async function oneGoFixProduct(
         issuesBefore: initialResult.issues,
         issuesAfter: proposedResult.issues,
         attemptsUsed: attempt,
-        finalFields: bestFields,
+        finalFields: { ...mergedFields },
         needsReview: false,
         noChangesNeeded: false,
       };

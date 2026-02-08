@@ -121,7 +121,19 @@ Database tables:
 - **Job types**: "bulk_fix" (AI SEO bulk fix), "cleanup" (full SEO cleanup)
 - **Job statuses**: running, analyzing, generating, applying, complete, error, stopped
 
+### One-Go SEO Fixer Pipeline
+- **Module**: `server/seo/` directory with 4 files:
+  - `rules.ts` - Configuration constants (TARGET_SCORE=100, MAX_ATTEMPTS=4, thresholds)
+  - `scoring.ts` - Deterministic keyword score calculator (100 = 20+15+20+25+20)
+  - `seoWriter.ts` - LLM-powered SEO content generator (structured JSON output)
+  - `oneGoFixer.ts` - Pipeline orchestrator: iterates up to 4 attempts, generates title/description/handle via LLM, validates score, keeps best result
+- **Score formula**: 20 (has description) + 15 (50+ words) + 20 (no keyword stuffing) + 25 (ALL top 5 keywords in title) + 20 (title/description keyword overlap >= 50%)
+- **Pipeline flow**: Compute initial score -> if < 100, generate SEO fields via LLM -> validate -> if still < 100, retry with issues feedback -> return best result
+- **Dry Run**: BulkFixButton has toggle to preview fixes without saving to Shopify
+- **Debug endpoints**: GET `/api/seo/debug-score/:id` (score calculation), POST `/api/seo/debug-fix/:id` (run pipeline without saving)
+
 ## Recent Changes
+- 2026-02-08: One-Go SEO Fixer Pipeline - Replaced old multi-phase bulk fix with iterative pipeline (max 4 attempts) that generates SEO content via LLM, validates against deterministic scoring rules, and revises until achieving score of 100. New server/seo/ module with rules.ts, scoring.ts, seoWriter.ts, oneGoFixer.ts. Both single-product AI fix and bulk fix use the pipeline. AiFixButton shows attempt progress and score breakdown. BulkFixButton has dry run toggle. Keywords tab displays score formula breakdown.
 - 2026-02-08: URL Redirects feature - Automatic URL redirect creation when product handles change during SEO fixes (single fix, bulk fix). Redirects synced to Shopify via Redirect API. New Redirects page with Carbon UI for viewing/managing/deleting redirects. Added `url_redirects` table, Shopify redirect API functions (create/list/delete), updated OAuth scopes with `read_content, write_content`. Frontend at `client/src/pages/redirects.tsx`.
 - 2026-02-07: Modularized SEO Tools page - Split monolithic 3,112-line seo-tools.tsx into 12 individual tab files under client/src/pages/seo/, shared hooks (use-seo-context.ts, use-sse-job.ts), and shared components (shared.tsx, BulkFixButton.tsx, AiFixButton.tsx). Main page at client/src/pages/seo/index.tsx with tab routing. Old seo-tools.tsx and seo.tsx removed. All backend APIs unchanged.
 - 2026-02-07: SSE resilience for mobile - Added auto-reconnection with exponential backoff (max 5 retries) for both CleanupTab and BulkFixButton SSE connections. Added 10-second health check polling as SSE fallback. Added stale job detection: jobs inactive for 5+ minutes auto-marked as error to prevent orphaned jobs blocking new runs. Fixed race condition where reconnect could fire after job completion.
