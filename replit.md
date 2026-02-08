@@ -75,4 +75,13 @@ Preferred communication style: Simple, everyday language.
 - `REPLIT_DEV_DOMAIN`: Host domain for OAuth callbacks.
 
 ### AI/LLM Services
-- **OpenAI Vision (gpt-4o-mini)**: For image recognition in AI Product Identifier.
+- **OpenAI (gpt-4o-mini)**: Default provider for SEO optimization and image recognition.
+- **Anthropic (claude-haiku-4-5)**: Available via Replit AI Integrations, no separate API key needed.
+- **Google Gemini (gemini-2.5-flash)**: Alternative provider option.
+- **Grok (x-ai/grok-3-mini-beta)**: Via OpenRouter integration.
+- Provider selection managed in API Integrations page, stored in shop SEO settings.
+
+### SEO Scoring System
+- **8 criteria, 100 total points**: hasDescription(15) + wordCount(10) + noStuffing(15) + titleKeywords(20) + titleDescOverlap(15) + titleLength(10) + imageAlt(10) + productType(5)
+- **One-Go Fixer Pipeline**: Iteratively generates and validates SEO content (title, description, handle, imageAlt, productType) until score reaches 100 or max attempts exhausted.
+- **Auto-refresh**: Query invalidation after AI fixes ensures dashboard/product pages update immediately.

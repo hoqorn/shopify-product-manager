@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import { Product, SeoIssue } from "@shared/schema";
 import { AiProvider, AiProviderSettings, defaultAiProvider } from "@shared/settings-defaults";
@@ -7,6 +8,7 @@ interface AiClient {
   provider: AiProvider;
   openai?: OpenAI;
   gemini?: GoogleGenAI;
+  anthropic?: Anthropic;
   model: string;
 }
 
@@ -15,6 +17,7 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
   openai: "gpt-4o-mini",
   gemini: "gemini-2.5-flash",
   grok: "x-ai/grok-3-mini-beta",
+  anthropic: "claude-haiku-4-5",
 };
 
 
@@ -23,6 +26,19 @@ export function getAiClient(settings?: AiProviderSettings): AiClient {
   const model = settings?.model || DEFAULT_MODELS[provider];
 
   switch (provider) {
+    case "anthropic":
+      if (!process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY) {
+        throw new Error("Anthropic API key is not configured");
+      }
+      return {
+        provider,
+        anthropic: new Anthropic({
+          apiKey: process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
+          baseURL: process.env.AI_INTEGRATIONS_ANTHROPIC_BASE_URL,
+        }),
+        model,
+      };
+
     case "gemini":
       if (!process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
         throw new Error("Gemini API key is not configured");
@@ -69,7 +85,18 @@ export async function generateCompletion(
   userPrompt: string,
   maxTokens: number = 100
 ): Promise<string> {
-  if (client.gemini) {
+  if (client.anthropic) {
+    const response = await client.anthropic.messages.create({
+      model: client.model,
+      max_tokens: maxTokens,
+      system: systemPrompt,
+      messages: [
+        { role: "user", content: userPrompt },
+      ],
+    });
+    const content = response.content[0];
+    return content.type === "text" ? content.text.trim() : "";
+  } else if (client.gemini) {
     const response = await client.gemini.models.generateContent({
       model: client.model,
       contents: [{ role: "user", parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
@@ -104,6 +131,7 @@ export function getAiProviderName(): string {
     openai: "ChatGPT",
     gemini: "Google Gemini",
     grok: "Grok (xAI)",
+    anthropic: "Claude (Anthropic)",
   };
   return names[provider];
 }

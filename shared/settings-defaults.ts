@@ -132,7 +132,7 @@ export interface IntegrationsSettings {
   enableAnalyticsEvents: boolean;
 }
 
-export type AiProvider = "default" | "openai" | "gemini" | "grok";
+export type AiProvider = "default" | "openai" | "gemini" | "grok" | "anthropic";
 
 export interface AiProviderSettings {
   provider: AiProvider;

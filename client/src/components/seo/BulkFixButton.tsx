@@ -3,6 +3,7 @@ import { Button, ProgressBar, Toggle } from "@carbon/react";
 import { Wand2, Loader2, Square, CheckCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
+import { queryClient } from "@/lib/queryClient";
 import type { LogEntry } from "./shared";
 
 export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", description }: {
@@ -73,6 +74,8 @@ export default function BulkFixButton({ productIds, label = "AI Bulk Fix All", d
           jobIdRef.current = null;
           setPhase(job.status === "complete" ? "done" : "error");
           triggerRefresh();
+          queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+          queryClient.invalidateQueries({ queryKey: ["/api/seo"] });
           if (job.status === "complete") {
             toast({ title: "Bulk Fix Complete", description: "AI fixes applied and pushed to Shopify!" });
           } else if (job.status === "error") {

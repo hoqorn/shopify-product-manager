@@ -3,6 +3,7 @@ import { Button, Tag } from "@carbon/react";
 import { Wand2, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
+import { queryClient } from "@/lib/queryClient";
 
 interface FixerReport {
   scoreBefore: number;
@@ -50,6 +51,9 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
       setReport(data);
       if (data.applied) {
         triggerRefresh();
+        queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+        queryClient.invalidateQueries({ queryKey: [`/api/products/${productId}`] });
+        queryClient.invalidateQueries({ queryKey: ["/api/seo"] });
         onApplied?.();
       }
     } catch (error: any) {
@@ -145,6 +149,9 @@ function formatBreakdownKey(key: string): string {
     noStuffing: "No Stuffing",
     titleKeywords: "Title Keywords",
     titleDescOverlap: "Title/Desc Overlap",
+    titleLength: "Title Length",
+    imageAlt: "Image Alt Text",
+    productType: "Product Type",
   };
   return map[key] || key;
 }

@@ -6,12 +6,13 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Shop } from "@shared/schema";
 
-type AiProvider = "default" | "openai" | "gemini" | "grok";
+type AiProvider = "default" | "openai" | "gemini" | "grok" | "anthropic";
 
 interface IntegrationStatus {
   openai: boolean;
   gemini: boolean;
   openrouter: boolean;
+  anthropic: boolean;
 }
 
 interface Settings {
@@ -50,6 +51,13 @@ const AI_PROVIDERS = [
     model: "x-ai/grok-3-mini-beta",
     requires: "openrouter"
   },
+  { 
+    value: "anthropic", 
+    label: "Claude (Anthropic)", 
+    description: "Uses Claude Haiku 4.5 via Replit AI",
+    model: "claude-haiku-4-5",
+    requires: "anthropic"
+  },
 ];
 
 const INTEGRATIONS = [
@@ -73,6 +81,13 @@ const INTEGRATIONS = [
     description: "Provides access to Grok (xAI) and other AI models",
     icon: "🔀",
     docsUrl: "https://openrouter.ai/docs",
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic (Claude)",
+    description: "Anthropic's Claude AI models via Replit AI Integrations",
+    icon: "🧠",
+    docsUrl: "https://docs.anthropic.com",
   },
 ];
 

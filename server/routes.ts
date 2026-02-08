@@ -75,6 +75,7 @@ export async function registerRoutes(
       openai: !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
       gemini: !!process.env.AI_INTEGRATIONS_GEMINI_API_KEY,
       openrouter: !!process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY,
+      anthropic: !!process.env.AI_INTEGRATIONS_ANTHROPIC_API_KEY,
     });
   });
 
