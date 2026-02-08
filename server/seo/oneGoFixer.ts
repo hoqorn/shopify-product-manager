@@ -88,9 +88,17 @@ export async function oneGoFixProduct(
       };
     }
 
+    // Use the latest cumulativeFields as the base for the next generation
+    const currentAttemptProduct = {
+      ...product,
+      title: cumulativeFields.title || product.title,
+      description: cumulativeFields.description || product.description,
+      handle: cumulativeFields.handle || product.handle,
+    };
+
     const seoOutput = await generateSeoFields(
       {
-        product: currentProduct,
+        product: currentAttemptProduct,
         issues: currentResult.issues,
         metrics: currentResult.metrics,
         currentScore: currentResult.score,
@@ -123,6 +131,7 @@ export async function oneGoFixProduct(
       bestResult = proposedResult;
     }
 
+    // CRITICAL: Update cumulativeFields so the next attempt builds on this one
     cumulativeFields = { ...mergedFields };
 
     if (proposedResult.score >= targetScore) {
@@ -142,6 +151,7 @@ export async function oneGoFixProduct(
       };
     }
 
+    // Update currentProduct for the NEXT attempt's issues calculation
     currentProduct = {
       ...currentProduct,
       title: proposed.title || currentProduct.title,

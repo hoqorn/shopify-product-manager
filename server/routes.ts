@@ -422,6 +422,7 @@ export async function registerRoutes(
 
       // Use a default object if req.body is null or undefined
       const dryRun = (req.body && req.body.dryRun) === true;
+      console.log(`[AI Fix] Starting fix for product ${req.params.id}, dryRun: ${dryRun}`);
 
       const scoreBefore = computeProductScore(product);
       res.write(`data: ${JSON.stringify({ type: "start", scoreBefore: scoreBefore.score, breakdown: scoreBefore.breakdown, maxAttempts: 4 })}\n\n`);
@@ -439,36 +440,44 @@ export async function registerRoutes(
         return;
       }
 
-      if (dryRun || report.needsReview) {
-        res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, dryRun: true, message: report.needsReview ? "Could not reach 100 - needs review" : "Dry run complete - preview results" } })}\n\n`);
-        res.end();
-        return;
-      }
+      // Allow applying fixes even if score < 100 but improved
+      if (!dryRun) {
+        console.log(`[AI Fix] Applying fixes for product ${req.params.id}`);
+        const fields = report.finalFields;
+        const seoUpdates: Record<string, any> = {};
+        if (fields.title) seoUpdates.title = fields.title;
+        if (fields.description) seoUpdates.body_html = fields.description;
+        if (fields.handle) seoUpdates.handle = fields.handle;
 
-      const fields = report.finalFields;
-      const seoUpdates: Record<string, any> = {};
-      if (fields.title) seoUpdates.title = fields.title;
-      if (fields.description) seoUpdates.body_html = fields.description;
-      if (fields.handle) seoUpdates.handle = fields.handle;
+        if (Object.keys(seoUpdates).length > 0 && shop.shopDomain && shop.accessToken) {
+          try {
+            const shopifyResponse = await updateShopifyProduct(
+              shop.shopDomain, shop.accessToken, product.shopifyProductId, seoUpdates
+            );
 
-      if (Object.keys(seoUpdates).length > 0 && shop.shopDomain && shop.accessToken) {
-        const shopifyResponse = await updateShopifyProduct(
-          shop.shopDomain, shop.accessToken, product.shopifyProductId, seoUpdates
-        );
+            const finalHandle = shopifyResponse?.handle || fields.handle;
+            if (finalHandle && finalHandle !== product.handle && product.handle) {
+              await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, product.id, product.handle, finalHandle);
+            }
 
-        const finalHandle = shopifyResponse?.handle || fields.handle;
-        if (finalHandle && finalHandle !== product.handle && product.handle) {
-          await autoCreateRedirect(shop.shopDomain, shop.accessToken, shop.id, product.id, product.handle, finalHandle);
+            const localUpdate: Record<string, any> = {};
+            if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
+            if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
+            if (finalHandle) localUpdate.handle = finalHandle;
+            await storage.updateProduct(product.id, localUpdate);
+            
+            res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: true, message: "Fixes applied to Shopify!" } })}\n\n`);
+          } catch (updateError: any) {
+            console.error("[AI Fix] Shopify update failed:", updateError);
+            res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, message: `Shopify update failed: ${updateError.message}` } })}\n\n`);
+          }
+        } else {
+          res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, message: "No changes to apply" } })}\n\n`);
         }
-
-        const localUpdate: Record<string, any> = {};
-        if (fields.title) localUpdate.title = shopifyResponse?.title || fields.title;
-        if (fields.description) localUpdate.description = shopifyResponse?.body_html || fields.description;
-        if (finalHandle) localUpdate.handle = finalHandle;
-        await storage.updateProduct(product.id, localUpdate);
+      } else {
+        res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: false, dryRun: true, message: report.needsReview ? "Could not reach 100 - needs review" : "Dry run complete - preview results" } })}\n\n`);
       }
 
-      res.write(`data: ${JSON.stringify({ type: "complete", report: { ...report, applied: true, message: "Fixes applied to Shopify!" } })}\n\n`);
       res.end();
     } catch (error) {
       console.error("Error in AI fix pipeline:", error);
