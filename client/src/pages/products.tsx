@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Search as SearchIcon, RefreshCw } from "lucide-react";
+import { Search as SearchIcon, RefreshCw, Trash2 } from "lucide-react";
 import { ProductTable } from "@/components/product-table";
-import { Button, Dropdown, Search } from "@carbon/react";
+import { Button, Dropdown, Search, Modal } from "@carbon/react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, Shop } from "@shared/schema";
@@ -26,6 +26,7 @@ export default function Products() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [stockFilter, setStockFilter] = useState<string>("all");
   const [selectedProducts, setSelectedProducts] = useState<string[]>([]);
+  const [showClearModal, setShowClearModal] = useState(false);
   const { toast } = useToast();
 
   const { data: shop } = useQuery<Shop>({
@@ -52,6 +53,29 @@ export default function Products() {
       toast({
         title: "Update failed",
         description: "Failed to update inventory. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const clearAllMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("DELETE", "/api/products/all");
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/sync-logs"] });
+      setShowClearModal(false);
+      setSelectedProducts([]);
+      toast({
+        title: "Products cleared",
+        description: "All product data has been removed successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Clear failed",
+        description: "Failed to clear product data. Please try again.",
         variant: "destructive",
       });
     },
@@ -101,10 +125,43 @@ export default function Products() {
             Manage your product inventory
           </p>
         </div>
-        <Button kind="primary" as="a" href="/sync" data-testid="button-sync-products" renderIcon={() => <RefreshCw className="w-4 h-4" />}>
-          Sync Products
-        </Button>
+        <div className="flex-gap">
+          {products.length > 0 && (
+            <Button kind="danger--ghost" size="md" onClick={() => setShowClearModal(true)} renderIcon={() => <Trash2 className="w-4 h-4" />}>
+              Clear All
+            </Button>
+          )}
+          <Button kind="primary" as="a" href="/sync" data-testid="button-sync-products" renderIcon={() => <RefreshCw className="w-4 h-4" />}>
+            Sync Products
+          </Button>
+        </div>
       </div>
+
+      <Modal
+        open={showClearModal}
+        onRequestClose={() => setShowClearModal(false)}
+        onRequestSubmit={() => clearAllMutation.mutate()}
+        modalHeading="Clear All Product Data"
+        primaryButtonText={clearAllMutation.isPending ? "Clearing..." : "Yes, Clear Everything"}
+        secondaryButtonText="Cancel"
+        danger
+        primaryButtonDisabled={clearAllMutation.isPending}
+      >
+        <p style={{ marginBottom: '1rem' }}>
+          This will permanently remove all product data from this app, including:
+        </p>
+        <ul style={{ marginLeft: '1.5rem', marginBottom: '1rem', listStyleType: 'disc' }}>
+          <li><strong>{products.length} products</strong> and their images</li>
+          <li>All SEO audit results and issues</li>
+          <li>All sync history logs</li>
+        </ul>
+        <p style={{ marginBottom: '1rem' }}>
+          This does <strong>not</strong> delete anything from your Shopify store. You can re-sync your products anytime.
+        </p>
+        <p style={{ color: 'var(--cds-text-error, #da1e28)' }}>
+          This action cannot be undone.
+        </p>
+      </Modal>
 
       <div className="flex-between" style={{ flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: "200px" }}>

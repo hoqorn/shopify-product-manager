@@ -10,7 +10,7 @@ import {
   shops, products, productImages, syncLogs, seoIssues, seoAudits, shopSettings, productBackups
 } from "@shared/schema";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import pg from "pg";
 import { type SeoSettings, type SettingsSection, defaultSettings, getDefaultsForSection } from "@shared/settings-defaults";
 
@@ -37,6 +37,7 @@ export interface IStorage {
   updateProduct(id: string, updates: Partial<InsertProduct>): Promise<Product | undefined>;
   upsertProduct(product: InsertProduct): Promise<Product>;
   deleteProductsByShop(shopId: string): Promise<void>;
+  clearAllProductData(shopId: string): Promise<void>;
 
   // Product image operations
   getProductImages(productId: string): Promise<ProductImage[]>;
@@ -146,6 +147,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteProductsByShop(shopId: string): Promise<void> {
+    await db.delete(products).where(eq(products.shopId, shopId));
+  }
+
+  async clearAllProductData(shopId: string): Promise<void> {
+    await db.delete(seoIssues).where(eq(seoIssues.shopId, shopId));
+    await db.delete(seoAudits).where(eq(seoAudits.shopId, shopId));
+    await db.delete(syncLogs).where(eq(syncLogs.shopId, shopId));
+    await db.delete(productBackups).where(eq(productBackups.shopId, shopId));
+    const shopProducts = await db.select({ id: products.id }).from(products).where(eq(products.shopId, shopId));
+    const productIdList = shopProducts.map(p => p.id);
+    if (productIdList.length > 0) {
+      for (let i = 0; i < productIdList.length; i += 100) {
+        const batch = productIdList.slice(i, i + 100);
+        await db.delete(productImages).where(inArray(productImages.productId, batch));
+      }
+    }
     await db.delete(products).where(eq(products.shopId, shopId));
   }
 

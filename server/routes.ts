@@ -170,6 +170,20 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/products/all", async (req, res) => {
+    try {
+      const shop = await storage.getActiveShop();
+      if (!shop) {
+        return res.status(404).json({ error: "No active shop found" });
+      }
+      await storage.clearAllProductData(shop.id);
+      res.json({ success: true, message: "All product data cleared" });
+    } catch (error) {
+      console.error("Error clearing product data:", error);
+      res.status(500).json({ error: "Failed to clear product data" });
+    }
+  });
+
   // Get products
   app.get("/api/products", async (req, res) => {
     try {
