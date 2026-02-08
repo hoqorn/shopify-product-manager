@@ -289,6 +289,46 @@ Generate a professionally formatted, keyword-optimized product description:`;
   return result || currentDesc;
 }
 
+export async function generateDestuffedDescription(
+  product: Product,
+  stuffedKeywords: string[]
+): Promise<string> {
+  const client = getAiClient(currentAiSettings);
+  const currentDesc = (product.description || "").replace(/<[^>]*>/g, "");
+  
+  const systemPrompt = `You are a professional e-commerce copywriter and SEO expert. Rewrite a product description to fix keyword stuffing issues.
+
+CRITICAL TASK:
+These keywords appear TOO MANY times and must be REDUCED: ${stuffedKeywords.join(", ")}
+- Each keyword should appear at MOST 2% density (roughly 4-5 times per 250 words)
+- Replace some occurrences with synonyms, pronouns ("it", "this product"), or rephrase sentences
+- Do NOT remove the keywords entirely - just reduce repetition
+
+FORMATTING REQUIREMENTS:
+- Keep the same HTML structure (h2, h3, p, ul, li tags)
+- Maintain all existing sections (features, benefits, specifications)
+- Keep the overall meaning and selling points intact
+
+SEO REQUIREMENTS:
+- Keep keyword density between 1-2% for all keywords
+- Use natural synonyms and variations instead of repeating the same word
+- Write 200-300 words total
+
+Only respond with the HTML-formatted description. Do NOT include markdown code fences.`;
+
+  const originalHtml = product.description || "";
+  const userPrompt = `Product title: "${product.title}"
+Stuffed keywords to reduce: ${stuffedKeywords.join(", ")}
+Current description (HTML):
+${originalHtml.substring(0, 2000)}
+
+Rewrite this description to reduce keyword stuffing while keeping the same HTML structure and selling points:`;
+
+  let result = await generateCompletion(client, systemPrompt, userPrompt, 1000);
+  result = result.replace(/^```html\n?/i, '').replace(/\n?```$/i, '');
+  return result || product.description || "";
+}
+
 export async function generateFieldFix(
   product: Product,
   field: "title" | "description" | "handle" | "imageAlt" | "imageFilename",

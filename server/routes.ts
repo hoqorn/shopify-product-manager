@@ -16,7 +16,7 @@ import {
 } from "./shopify";
 import { runSeoAudit } from "./seo-audit";
 import { calculateProductSeoScores, analyzeKeywordDensity, detectDuplicateContent, generateStructuredData, auditImages, detectStaleContent, auditLinks, generateCsvExport, analyzeInterlinking } from "./seo-tools";
-import { generateBulkFixes, generateFixForIssue, generateFieldFix, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
+import { generateBulkFixes, generateFixForIssue, generateFieldFix, generateDestuffedDescription, SeoFix, generateProductFAQs, setAiSettings, getAiProviderName, categorizeProducts, generateCollectionDescriptions } from "./ai-seo";
 import { type SettingsSection, defaultSettings } from "@shared/settings-defaults";
 import { fetchShopifyCollections, createShopifyCollection, fetchShopifyCollectionsWithDetails, updateShopifyCollectionDescription } from "./shopify";
 import { analyzeProductIssues, buildInterlinkMap, getIssuesList, generateProductTypeFix, generateInternalLinks, generateMetaDescription, type CleanupReport } from "./seo-cleanup";
@@ -1107,9 +1107,6 @@ export async function registerRoutes(
         const products = await storage.getProducts(shop.id);
         const productMap = new Map(products.map((p) => [p.id, p]));
 
-        const keywordAnalysis = analyzeKeywordDensity(products);
-        const keywordMap = new Map(keywordAnalysis.map(k => [k.productId, k]));
-
         const BATCH_SIZE = 50;
         const totalProducts = productIdsWithIssues.length;
         const totalBatches = Math.ceil(totalProducts / BATCH_SIZE);
@@ -1118,6 +1115,49 @@ export async function registerRoutes(
         const appliedFixes: Array<{ product: string; fixes: any }> = [];
         await updateJobProgress(jobId, { current: 0, total: totalProducts, batch: 0, totalBatches, aiProvider: aiProviderName });
         await addJobLog(jobId, `Starting AI Bulk Fix using ${aiProviderName} for ${totalProducts} products (${totalBatches} batches)`, "info");
+
+        // Phase 1: Fix keyword stuffing in descriptions first
+        const initialKeywordAnalysis = analyzeKeywordDensity(products);
+        const stuffedProducts = initialKeywordAnalysis.filter(k => 
+          k.keywordStuffing.length > 0 && productIdsWithIssues.includes(k.productId)
+        );
+        
+        const destuffedProductIds = new Set<string>();
+        
+        if (stuffedProducts.length > 0) {
+          await addJobLog(jobId, `Phase 1: Fixing keyword stuffing in ${stuffedProducts.length} product descriptions...`, "info");
+          
+          for (const kwData of stuffedProducts) {
+            const product = productMap.get(kwData.productId);
+            if (!product) continue;
+            
+            await addJobLog(jobId, `Destuffing "${product.title}" (reducing: ${kwData.keywordStuffing.join(", ")})...`, "info");
+            
+            try {
+              const newDesc = await generateDestuffedDescription(product, kwData.keywordStuffing);
+              if (newDesc && newDesc.length > 50) {
+                await updateShopifyProduct(shop.shopDomain, shop.accessToken, product.shopifyProductId, {
+                  body_html: newDesc,
+                });
+                await storage.updateProduct(kwData.productId, { description: newDesc });
+                product.description = newDesc;
+                destuffedProductIds.add(kwData.productId);
+                await addJobLog(jobId, `✓ Fixed keyword stuffing for "${product.title}"`, "success");
+              }
+            } catch (err: any) {
+              await addJobLog(jobId, `✗ Failed to destuff "${product.title}": ${err.message}`, "error");
+            }
+          }
+          
+          await addJobLog(jobId, `Phase 1 complete. Re-analyzing keywords...`, "info");
+        }
+        
+        // Phase 2: Re-analyze keywords after destuffing and generate all fixes
+        const updatedProducts = productIdsWithIssues.map(id => productMap.get(id)).filter(Boolean) as typeof products;
+        const keywordAnalysis = analyzeKeywordDensity(updatedProducts);
+        const keywordMap = new Map(keywordAnalysis.map(k => [k.productId, k]));
+        
+        await addJobLog(jobId, `Phase 2: Generating AI fixes for ${totalProducts} products...`, "info");
 
         let appliedCount = 0;
         let errorCount = 0;
@@ -1141,19 +1181,25 @@ export async function registerRoutes(
             try {
               const kwData = keywordMap.get(productId);
               const missingKeywords = kwData?.missingFromTitle || [];
+              const stuffingFixed = kwData?.keywordStuffing.length === 0;
+              
               if (missingKeywords.length > 0) {
                 await addJobLog(jobId, `Generating AI fixes for "${product.title}" (adding keywords: ${missingKeywords.join(", ")})...`, "info");
               } else {
                 await addJobLog(jobId, `Generating AI fixes for "${product.title}"...`, "info");
               }
 
-              const [title, description, handle, imageAlt, imageFilename] = await Promise.all([
+              const [title, handle, imageAlt, imageFilename] = await Promise.all([
                 generateFieldFix(product, "title", false, missingKeywords),
-                generateFieldFix(product, "description", true),
                 generateFieldFix(product, "handle"),
                 generateFieldFix(product, "imageAlt"),
                 generateFieldFix(product, "imageFilename"),
               ]);
+              
+              const wasDestuffed = destuffedProductIds.has(productId);
+              const description = wasDestuffed 
+                ? product.description || ""
+                : await generateFieldFix(product, "description", true);
 
               let imageApplied = false;
               if (product.imageUrl) {
