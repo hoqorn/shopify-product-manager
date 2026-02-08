@@ -27,15 +27,6 @@ interface FAQ {
   answer: string;
 }
 
-interface SeoFix {
-  issueId: string;
-  issueType: string;
-  productId: string;
-  productTitle: string;
-  suggestion: string;
-  field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
-}
-
 interface PendingChange {
   field: "title" | "description" | "handle" | "imageAlt" | "imageFilename";
   before: string;
@@ -170,71 +161,70 @@ export default function ProductDetail() {
     setPendingChanges([]);
 
     try {
-      const response = await fetch(`/api/products/${productId}/ai-fix`, { method: "POST" });
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error("No response body");
+      const response = await fetch(`/api/products/${productId}/ai-fix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dryRun: true, fields: ["title", "description", "handle"] }),
+      });
 
-      const decoder = new TextDecoder();
-      let buffer = "";
+      const data = await response.json();
+
+      if (!response.ok) {
+        toast({
+          title: "AI Fix Error",
+          description: data.error || "An error occurred.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (data.noChangesNeeded) {
+        toast({
+          title: "No Fixes Needed",
+          description: "Score is already 100 - no changes needed.",
+        });
+        return;
+      }
+
       const newChanges: PendingChange[] = [];
+      const fields = data.finalFields || {};
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
+      if (fields.title && fields.title !== product.title) {
+        newChanges.push({
+          field: "title",
+          before: product.title || "",
+          after: fields.title,
+          issueType: "title_optimization",
+        });
+      }
+      if (fields.description && fields.description !== product.description) {
+        newChanges.push({
+          field: "description",
+          before: product.description || "",
+          after: fields.description,
+          issueType: "description_optimization",
+        });
+      }
+      if (fields.handle && fields.handle !== product.handle) {
+        newChanges.push({
+          field: "handle",
+          before: product.handle || "",
+          after: fields.handle,
+          issueType: "handle_optimization",
+        });
+      }
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          try {
-            const event = JSON.parse(line.slice(6));
-            if (event.type === "fix" && event.fix) {
-              const fix: SeoFix = event.fix;
-              let beforeValue = "";
-              if (fix.field === "title") beforeValue = product.title || "";
-              else if (fix.field === "description") beforeValue = product.description || "";
-              else if (fix.field === "handle") beforeValue = product.handle || "";
-              else if (fix.field === "imageAlt") beforeValue = product.imageAlt || "";
-              else if (fix.field === "imageFilename") {
-                const url = product.imageUrl || "";
-                const match = url.match(/\/([^\/\?]+)(\?|$)/);
-                beforeValue = match ? match[1] : "unknown";
-              }
-
-              newChanges.push({
-                field: fix.field,
-                before: beforeValue,
-                after: fix.suggestion,
-                issueType: fix.issueType,
-              });
-            } else if (event.type === "complete") {
-              setPendingChanges(newChanges);
-              if (newChanges.length > 0) {
-                toast({
-                  title: "AI Suggestions Ready",
-                  description: `Generated ${newChanges.length} fix(es). Review and click Apply to save.`,
-                });
-              } else {
-                toast({
-                  title: "No Fixes Needed",
-                  description: "AI couldn't generate any fixes for this product.",
-                });
-              }
-            } else if (event.type === "error") {
-              toast({
-                title: "AI Fix Error",
-                description: event.error || "An error occurred.",
-                variant: "destructive",
-              });
-            }
-          } catch (e) {
-            if (!(e instanceof SyntaxError)) {
-              console.error("Parse error:", e);
-            }
-          }
-        }
+      setPendingChanges(newChanges);
+      if (newChanges.length > 0) {
+        toast({
+          title: "AI Suggestions Ready",
+          description: `Generated ${newChanges.length} fix(es) (score ${data.scoreBefore} → ${data.scoreAfter}). Review and click Apply to save.`,
+        });
+      } else {
+        toast({
+          title: "No Changes",
+          description: "AI analysis complete but no field changes needed.",
+        });
       }
     } catch (error) {
       toast({

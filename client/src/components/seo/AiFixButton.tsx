@@ -1,6 +1,6 @@
 import { useState, useContext } from "react";
-import { Button, Tag, ProgressBar } from "@carbon/react";
-import { Wand2, Loader2, CheckCircle } from "lucide-react";
+import { Button, Tag } from "@carbon/react";
+import { Wand2, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshContext } from "@/hooks/use-seo-context";
 
@@ -16,6 +16,7 @@ interface FixerReport {
   breakdownBefore: Record<string, number>;
   breakdownAfter: Record<string, number>;
   finalFields: Record<string, string>;
+  attempts?: Array<{ attempt: number; score: number; issueCount: number }>;
 }
 
 export default function AiFixButton({ productId, fields, size = "sm", label = "AI Fix", onApplied }: {
@@ -29,67 +30,27 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
   const { triggerRefresh } = useContext(RefreshContext);
   const [generating, setGenerating] = useState(false);
   const [report, setReport] = useState<FixerReport | null>(null);
-  const [attemptInfo, setAttemptInfo] = useState<{ attempt: number; score: number } | null>(null);
 
   const runFix = async (dryRun: boolean) => {
     setGenerating(true);
     setReport(null);
-    setAttemptInfo(null);
     try {
       const res = await fetch(`/api/products/${productId}/ai-fix`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ dryRun, fields }),
       });
 
+      const data = await res.json();
+
       if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || `Server error (${res.status})`);
+        throw new Error(data.error || `Server error (${res.status})`);
       }
 
-      const reader = res.body?.getReader();
-      if (!reader) throw new Error("No response stream");
-
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let gotComplete = false;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          try {
-            const event = JSON.parse(line.slice(6));
-            if (event.type === "error") {
-              throw new Error(event.error);
-            }
-            if (event.type === "attempt") {
-              setAttemptInfo({ attempt: event.attempt, score: event.score });
-            }
-            if (event.type === "complete" && event.report) {
-              gotComplete = true;
-              setReport(event.report);
-              if (event.report.applied) {
-                triggerRefresh();
-                onApplied?.();
-              }
-            }
-          } catch (parseError: any) {
-            if (parseError.message && !parseError.message.includes("JSON")) {
-              throw parseError;
-            }
-          }
-        }
-      }
-
-      if (!gotComplete) {
-        toast({ title: "AI Fix", description: "Fix completed but no result received. Please try again.", variant: "destructive" });
+      setReport(data);
+      if (data.applied) {
+        triggerRefresh();
+        onApplied?.();
       }
     } catch (error: any) {
       toast({ title: "AI Fix Error", description: error.message || "Something went wrong", variant: "destructive" });
@@ -134,6 +95,19 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
           </div>
         )}
 
+        {report.attempts && report.attempts.length > 0 && (
+          <div style={{ marginBottom: '0.5rem' }}>
+            <div className="text-xs font-medium mb-1">Attempts</div>
+            <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+              {report.attempts.map((a) => (
+                <Tag key={a.attempt} type={a.score >= 100 ? "green" : a.score >= 80 ? "teal" : "gray"} size="sm">
+                  #{a.attempt}: {a.score}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        )}
+
         {report.message && (
           <div className="text-xs" style={{ color: report.needsReview ? '#da1e28' : '#0e6027', marginBottom: '0.5rem' }}>
             {report.message}
@@ -158,11 +132,7 @@ export default function AiFixButton({ productId, fields, size = "sm", label = "A
         disabled={generating}
       >
         {generating ? <Loader2 className="w-3 h-3 mr-2 animate-spin" /> : <Wand2 className="w-3 h-3 mr-2" />}
-        {generating
-          ? attemptInfo
-            ? `Attempt ${attemptInfo.attempt} (${attemptInfo.score})`
-            : "Starting..."
-          : label}
+        {generating ? "Fixing..." : label}
       </Button>
     </div>
   );

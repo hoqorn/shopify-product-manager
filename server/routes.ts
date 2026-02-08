@@ -379,25 +379,12 @@ export async function registerRoutes(
     }
   });
 
-  // AI fix for a specific product - SSE stream
+  // AI fix for a specific product - returns JSON
   app.post("/api/products/:id/ai-fix", async (req, res) => {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.setHeader("Cache-Control", "no-cache");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
-
-    const send = (data: any) => {
-      res.write(`data: ${JSON.stringify(data)}\n\n`);
-      if (typeof (res as any).flush === 'function') (res as any).flush();
-    };
-
     try {
       const shop = await storage.getActiveShop();
       if (!shop) {
-        send({ type: "error", error: "No shop connected" });
-        res.end();
-        return;
+        return res.status(400).json({ error: "No shop connected" });
       }
 
       const allSettings = await storage.getSettings(shop.id);
@@ -406,46 +393,35 @@ export async function registerRoutes(
 
       const provider = aiSettings.provider || "default";
       if (provider === "gemini" && !process.env.AI_INTEGRATIONS_GEMINI_API_KEY) {
-        send({ type: "error", error: "Gemini API is not configured." });
-        res.end();
-        return;
+        return res.status(400).json({ error: "Gemini API is not configured." });
       } else if (provider === "grok" && !process.env.AI_INTEGRATIONS_OPENROUTER_API_KEY) {
-        send({ type: "error", error: "OpenRouter API is not configured for Grok." });
-        res.end();
-        return;
+        return res.status(400).json({ error: "OpenRouter API is not configured for Grok." });
       } else if ((provider === "openai" || provider === "default") && !process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-        send({ type: "error", error: "OpenAI API is not configured." });
-        res.end();
-        return;
+        return res.status(400).json({ error: "OpenAI API is not configured." });
       }
 
       const product = await storage.getProduct(req.params.id);
       if (!product || product.shopId !== shop.id) {
-        send({ type: "error", error: "Product not found" });
-        res.end();
-        return;
+        return res.status(404).json({ error: "Product not found" });
       }
 
       const dryRun = (req.body && req.body.dryRun) === true;
       console.log(`[AI Fix] Starting fix for product ${req.params.id}, dryRun: ${dryRun}`);
 
-      const scoreBefore = computeProductScore(product);
-      send({ type: "start", scoreBefore: scoreBefore.score, breakdown: scoreBefore.breakdown, maxAttempts: 4 });
+      const attempts: Array<{ attempt: number; score: number; issueCount: number }> = [];
 
       const report = await oneGoFixProduct(product, {
         aiSettings,
         onAttempt: (attempt, score, issues) => {
           console.log(`[AI Fix] Attempt ${attempt}, score: ${score}, issues: ${issues.length}`);
-          send({ type: "attempt", attempt, score, issueCount: issues.length });
+          attempts.push({ attempt, score, issueCount: issues.length });
         },
       });
 
       console.log(`[AI Fix] Pipeline done. Score: ${report.scoreBefore} -> ${report.scoreAfter}, noChanges: ${report.noChangesNeeded}, fields: ${Object.keys(report.finalFields).join(',')}`);
 
       if (report.noChangesNeeded) {
-        send({ type: "complete", report: { ...report, applied: false, message: "Score already 100 - no changes needed" } });
-        res.end();
-        return;
+        return res.json({ ...report, applied: false, message: "Score already 100 - no changes needed", attempts });
       }
 
       if (!dryRun) {
@@ -475,24 +451,21 @@ export async function registerRoutes(
             await storage.updateProduct(product.id, localUpdate);
             
             console.log(`[AI Fix] Successfully applied to Shopify and local DB`);
-            send({ type: "complete", report: { ...report, applied: true, message: "Fixes applied to Shopify!" } });
+            return res.json({ ...report, applied: true, message: "Fixes applied to Shopify!", attempts });
           } catch (updateError: any) {
             console.error("[AI Fix] Shopify update failed:", updateError);
-            send({ type: "complete", report: { ...report, applied: false, message: `Shopify update failed: ${updateError.message}` } });
+            return res.json({ ...report, applied: false, message: `Shopify update failed: ${updateError.message}`, attempts });
           }
         } else {
           console.log(`[AI Fix] No changes to apply or missing shop credentials`);
-          send({ type: "complete", report: { ...report, applied: false, message: "No changes to apply" } });
+          return res.json({ ...report, applied: false, message: "No changes to apply", attempts });
         }
       } else {
-        send({ type: "complete", report: { ...report, applied: false, dryRun: true, message: report.needsReview ? "Could not reach 100 - needs review" : "Dry run complete - preview results" } });
+        return res.json({ ...report, applied: false, dryRun: true, message: report.needsReview ? "Could not reach 100 - needs review" : "Dry run complete - preview results", attempts });
       }
-
-      res.end();
     } catch (error: any) {
       console.error("Error in AI fix pipeline:", error);
-      send({ type: "error", error: error.message || "Failed to run AI fix pipeline" });
-      res.end();
+      return res.status(500).json({ error: error.message || "Failed to run AI fix pipeline" });
     }
   });
 
